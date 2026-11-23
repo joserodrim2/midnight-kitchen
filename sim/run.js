@@ -9,13 +9,18 @@
 //   --watch       ver UN partido turno a turno en la terminal
 //   --delay MS    velocidad del --watch (por defecto 120 ms por turno)
 //   --leg 1|2     en --watch, mostrar solo esa pierna (1 = gato A vs ratón B)
+//   --html        ver UN partido en el navegador (crea replays/seed-S.html y lo abre)
 
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
 const { readBot } = require('./loadBot');
 const { runMatch } = require('./engine');
 const { renderFrame } = require('./render');
+const { buildHtml } = require('./viewer');
 
 function parseArgs(argv) {
-  const opts = { games: 10, seed: 1, theme: null, watch: false, delay: 120, leg: null };
+  const opts = { games: 10, seed: 1, theme: null, watch: false, delay: 120, leg: null, html: false };
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -25,6 +30,7 @@ function parseArgs(argv) {
     else if (a === '--watch') opts.watch = true;
     else if (a === '--delay') opts.delay = Number(argv[++i]);
     else if (a === '--leg') opts.leg = Number(argv[++i]);
+    else if (a === '--html') opts.html = true;
     else files.push(a);
   }
   return { opts, files };
@@ -54,6 +60,17 @@ async function watch(botA, botB, opts) {
     await sleep(1500);
   }
   console.log(`\nResultado: ${botA.name} ${match.scoreA} - ${match.scoreB} ${botB.name}`);
+}
+
+function html(botA, botB, opts) {
+  const match = runMatch(botA, botB, opts.seed, { theme: opts.theme, record: true });
+  const dir = path.join(__dirname, '..', 'replays');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `seed-${opts.seed}.html`);
+  fs.writeFileSync(file, buildHtml(match, botA.name, botB.name));
+  console.log(`Resultado: ${botA.name} ${match.scoreA} - ${match.scoreB} ${botB.name}`);
+  console.log(`Repetición guardada en ${file}`);
+  execFile('open', [file]); // "open" abre el archivo con el navegador por defecto (macOS)
 }
 
 function tournament(botA, botB, opts) {
@@ -111,7 +128,8 @@ function main() {
   const botA = readBot(files[0]);
   const botB = readBot(files[1]);
   if (botA.name === botB.name) botB.name += '2';
-  if (opts.watch) watch(botA, botB, opts);
+  if (opts.html) html(botA, botB, opts);
+  else if (opts.watch) watch(botA, botB, opts);
   else tournament(botA, botB, opts);
 }
 

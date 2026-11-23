@@ -16,6 +16,7 @@ Las reglas oficiales están en [RULES.md](RULES.md).
 | `sim/vision.js` | Qué ve el gato (cono) y qué ve el ratón (círculo). |
 | `sim/loadBot.js` | Ejecuta un bot en una caja de arena con límite de tiempo, como el servidor. |
 | `sim/render.js` | Dibuja el tablero en la terminal. |
+| `sim/viewer.js` | Genera la repetición HTML para el navegador (`--html`). Se guarda en `replays/`. |
 | `sim/rng.js` | Números aleatorios con semilla (partidas repetibles). |
 
 ## Comandos
@@ -23,8 +24,10 @@ Las reglas oficiales están en [RULES.md](RULES.md).
 ```bash
 npm run sim          # 20 partidos: bot.js vs greedy
 npm run sim:random   # 20 partidos: bot.js vs random
-npm run watch        # ver un partido turno a turno
+npm run watch        # ver un partido turno a turno en la terminal
+npm run replay       # ver un partido en el navegador (reproductor con play, barra y paneles)
 
+node sim/run.js bot.js bots/greedy.js --html --seed 7   # repetición del partido con seed 7
 node sim/run.js bot.js bots/greedy.js --games 50 --seed 100
 node sim/run.js bot.js bots/greedy.js --watch --seed 7 --leg 2 --delay 60
 node sim/run.js bot.js bots/greedy.js --theme mansion

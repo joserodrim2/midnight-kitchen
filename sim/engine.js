@@ -323,6 +323,7 @@ function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
         mouse: { x: mouse.x, y: mouse.y, carrying: mouse.carrying, inHole: mouse.inHole, tunneling: mouse.tunneling },
         cheese: cheese.map((c) => c.slice()),
         catVisible: catVis,
+        scent: scentObs,
         score: { ...score },
         bell,
         catAction: ca,

@@ -6,6 +6,7 @@
   "scripts": {
     "sim": "node sim/run.js bot.js bots/greedy.js --games 20",
     "sim:random": "node sim/run.js bot.js bots/random.js --games 20",
-    "watch": "node sim/run.js bot.js bots/greedy.js --watch"
+    "watch": "node sim/run.js bot.js bots/greedy.js --watch",
+    "replay": "node sim/run.js bot.js bots/greedy.js --html"
   }
 }
