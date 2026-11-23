@@ -1,12 +1,16 @@
-// Midnight Kitchen starter bot.
+// Midnight Kitchen: bot de joserodrim2.
 //
-// One file, plain JavaScript, no imports. createBot(setup) is called once per
-// leg with your role ('cat' or 'mouse') and must return act(obs), which is
-// called every turn and returns your action. Anything kept in the closure
-// survives between turns of the same leg.
+// Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
+// por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
+// turno y devuelve la acción. Lo que se guarda dentro de createBot sobrevive entre
+// turnos de la misma pierna.
 //
-// This bot does nothing: it stays put. It passes the upload check, and that is
-// all. Everything else is up to you. The full rules are on the Rules page.
+// Partes del archivo:
+//   1. types   tipos en JSDoc (vienen del starter, para el autocompletado del editor)
+//   2. grilla  herramientas compartidas: casillas, vecinos, distancias (BFS), caminos
+//   3. ratón   createMouse
+//   4. gato    createCat
+//   5. bot     createBot, que elige el rol
 
 // ------------------------------------------------------------------ types
 // JSDoc, so your editor can autocomplete. The Rules page has the same shapes
@@ -132,6 +136,194 @@
  * @typedef {Dir | 'STAY' | ActionObject} Action
  */
 
+// ----------------------------------------------------------------- grilla
+// Cada casilla tiene un número único: i = y * W + x. Es más simple y rápido trabajar
+// con un solo número que con pares [x, y]: sirve directo como posición en un array.
+// Para volver: x = i % W, y = Math.floor(i / W).
+
+const DIRS = ['N', 'S', 'E', 'W'];
+const DX = { N: 0, S: 0, E: 1, W: -1 };
+const DY = { N: -1, S: 1, E: 0, W: 0 };
+
+/** @param {GameMap} map */
+function makeGrid(map) {
+  const W = map.width;
+  const H = map.height;
+  const N = W * H; // cantidad total de casillas
+  const tiles = map.rows.join(''); // tiles[i] es el carácter de la casilla i
+
+  const idx = (x, y) => y * W + x;
+  const xOf = (i) => i % W;
+  const yOf = (i) => Math.floor(i / W);
+  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+  const isTable = (i) => tiles[i] === 'T';
+  const catCanWalk = (i) => tiles[i] === '.' || tiles[i] === 'T'; // el gato no entra a agujeros
+  const mouseCanWalk = (i) => tiles[i] !== '#';
+
+  // Número de agujero de cada casilla (-1 si no es agujero), y las listas de casillas
+  // de agujeros y de entradas, en el mismo orden que map.holes.
+  const holeAt = new Int16Array(N).fill(-1);
+  map.holes.forEach((h, n) => (holeAt[idx(h.x, h.y)] = n));
+  const holeTiles = map.holes.map((h) => idx(h.x, h.y));
+  const entranceTiles = map.holes.map((h) => idx(h.entrance.x, h.entrance.y));
+
+  // Vecinos de cada casilla: lista de [dirección, casilla]. Se calcula una sola vez.
+  // Usamos las reglas del ratón (incluye agujeros); el gato filtra con catCanWalk.
+  const neighbors = [];
+  for (let i = 0; i < N; i++) {
+    const list = [];
+    if (mouseCanWalk(i)) {
+      for (const d of DIRS) {
+        const nx = xOf(i) + DX[d];
+        const ny = yOf(i) + DY[d];
+        if (inside(nx, ny) && mouseCanWalk(idx(nx, ny))) list.push([d, idx(nx, ny)]);
+      }
+    }
+    neighbors.push(list);
+  }
+
+  // BFS: distancia en pasos desde una o varias casillas de inicio a todas las demás.
+  // -1 = no se puede llegar. Funciona como agua que se expande de a una casilla.
+  function bfs(starts, canWalk = mouseCanWalk) {
+    const dist = new Int16Array(N).fill(-1);
+    const queue = [];
+    for (const s of starts) {
+      dist[s] = 0;
+      queue.push(s);
+    }
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head];
+      for (const [, j] of neighbors[i]) {
+        if (dist[j] === -1 && canWalk(j)) {
+          dist[j] = dist[i] + 1;
+          queue.push(j);
+        }
+      }
+    }
+    return dist;
+  }
+
+  // Tabla con TODAS las distancias, calculada una vez al empezar:
+  // allDist[a * N + b] = pasos para ir de a hasta b.
+  // Sirve para el gato y para el ratón: un agujero tiene una sola entrada, así que
+  // nunca es un atajo, y el camino más corto entre dos casillas de piso es el mismo
+  // para los dos animales.
+  const allDist = new Int16Array(N * N).fill(-1);
+  for (let a = 0; a < N; a++) {
+    if (mouseCanWalk(a)) allDist.set(bfs([a]), a * N);
+  }
+  const dist = (a, b) => allDist[a * N + b];
+
+  // Primera dirección del camino más corto de `from` a `to`: el vecino que queda
+  // más cerca del destino. null si ya llegamos o si no hay camino.
+  function stepToward(from, to, canWalk = mouseCanWalk) {
+    let best = null;
+    let bestDist = dist(from, to);
+    for (const [d, j] of neighbors[from]) {
+      if (!canWalk(j)) continue;
+      const dj = dist(j, to);
+      if (dj !== -1 && dj < bestDist) {
+        best = d;
+        bestDist = dj;
+      }
+    }
+    return best;
+  }
+
+  // De una lista de casillas, la más cercana a `from` (o null si ninguna es alcanzable).
+  function nearest(from, targets) {
+    let best = null;
+    for (const t of targets) {
+      const d = dist(from, t);
+      if (d !== -1 && (best === null || d < dist(from, best))) best = t;
+    }
+    return best;
+  }
+
+  // Las casillas del camino de `from` a `to`, en formato debugTiles: [x, y, peso].
+  function pathTiles(from, to, canWalk = mouseCanWalk) {
+    const out = [];
+    let i = from;
+    for (let guard = 0; guard < N && i !== to; guard++) {
+      const d = stepToward(i, to, canWalk);
+      if (d === null) break;
+      i = idx(xOf(i) + DX[d], yOf(i) + DY[d]);
+      out.push([xOf(i), yOf(i), 0.6]);
+    }
+    return out;
+  }
+
+  return {
+    W, H, N, idx, xOf, yOf, isTable, catCanWalk, mouseCanWalk,
+    holeAt, holeTiles, entranceTiles, neighbors, bfs, dist, stepToward, nearest, pathTiles,
+  };
+}
+
+// ------------------------------------------------------------------ ratón
+// Versión básica (Fase 2): va al queso más cercano y lo lleva al agujero más cercano.
+// Todavía no le tiene miedo al gato. Eso llega en la Fase 3.
+
+/** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
+function createMouse(setup, g) {
+  /** @param {MouseObservation} obs @returns {Action} */
+  return function act(obs) {
+    const me = obs.you;
+    if (me.tunneling) return { move: 'STAY', debug: 'en el túnel' };
+
+    const here = g.idx(me.x, me.y);
+    let target;
+    let why;
+    if (me.carrying) {
+      target = g.nearest(here, g.holeTiles);
+      why = 'llevo el queso al agujero';
+    } else {
+      target = g.nearest(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
+      why = 'voy al queso';
+    }
+    if (target === null) return { move: 'STAY', debug: 'no hay objetivo' };
+
+    return {
+      move: g.stepToward(here, target) || 'STAY',
+      debug: `${why} en ${g.xOf(target)},${g.yOf(target)} (${g.dist(here, target)} pasos)`,
+      debugTiles: g.pathTiles(here, target),
+    };
+  };
+}
+
+// ------------------------------------------------------------------- gato
+// Versión básica (Fase 2): si ve al ratón, va hacia él; si no, espera junto al queso
+// más cercano y gira para mirar alrededor. La versión de verdad llega en la Fase 4.
+
+/** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
+function createCat(setup, g) {
+  const turnRight = { N: 'E', E: 'S', S: 'W', W: 'N' };
+
+  /** @param {CatObservation} obs @returns {Action} */
+  return function act(obs) {
+    const here = g.idx(obs.you.x, obs.you.y);
+
+    if (obs.mouse) {
+      const target = g.idx(obs.mouse.x, obs.mouse.y);
+      return {
+        move: g.stepToward(here, target, g.catCanWalk) || 'STAY',
+        debug: `veo al ratón en ${obs.mouse.x},${obs.mouse.y}: voy`,
+        debugTiles: g.pathTiles(here, target, g.catCanWalk),
+      };
+    }
+
+    const cheese = g.nearest(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
+    if (cheese !== null && cheese !== here) {
+      return {
+        move: g.stepToward(here, cheese, g.catCanWalk) || 'STAY',
+        debug: `voy a vigilar el queso en ${g.xOf(cheese)},${g.yOf(cheese)}`,
+        debugTiles: g.pathTiles(here, cheese, g.catCanWalk),
+      };
+    }
+    return { move: 'STAY', look: turnRight[obs.you.facing], debug: 'vigilo: giro para mirar' };
+  };
+}
+
 // -------------------------------------------------------------------- bot
 
 /**
@@ -139,21 +331,6 @@
  * @returns {(obs: CatObservation | MouseObservation) => Action}
  */
 function createBot(setup) {
-  const { role, map } = setup;
-
-  if (role === 'cat') {
-    // Memory for this leg goes here.
-
-    /** @param {CatObservation} obs @returns {Action} */
-    return function act(obs) {
-      return { move: 'STAY', debug: `turn ${obs.turn}: the cat waits` };
-    };
-  }
-
-  // Memory for this leg goes here.
-
-  /** @param {MouseObservation} obs @returns {Action} */
-  return function act(obs) {
-    return { move: 'STAY', debug: `turn ${obs.turn}: the mouse waits` };
-  };
+  const grid = makeGrid(setup.map);
+  return setup.role === 'cat' ? createCat(setup, grid) : createMouse(setup, grid);
 }

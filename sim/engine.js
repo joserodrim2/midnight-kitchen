@@ -12,7 +12,7 @@ const { catVisibleTiles, mouseVisibleTiles } = require('./vision');
 const { startBot } = require('./loadBot');
 
 // Los únicos números que el juego sí publica (setup.rules).
-// debugMaxChars y debugMaxTiles son suposiciones.
+// debugMaxTiles = 400 sale de los logs reales; debugMaxChars sigue siendo una suposición.
 const RULES = {
   maxTurns: 400,
   catchPoints: 3,
@@ -22,7 +22,7 @@ const RULES = {
   gameTimeMs: 5000,
   initTimeMs: 500,
   debugMaxChars: 200,
-  debugMaxTiles: 100,
+  debugMaxTiles: 400,
 };
 
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
