@@ -46,7 +46,7 @@ function startBot(bot, setup, seed, rules) {
     __rng: makeRng(seed),
   });
 
-  const stats = { usedMs: 0, maxMs: 0, timeouts: 0, errors: 0, outOfTime: false, initError: null, lastError: null };
+  const stats = { usedMs: 0, maxMs: 0, timeouts: 0, errors: 0, outOfTime: false, initError: null, firstError: null };
 
   try {
     vm.runInContext('Math.random = __rng;', context);
@@ -71,17 +71,23 @@ function startBot(bot, setup, seed, rules) {
     const t0 = process.hrtime.bigint();
     let raw;
     let error = null;
+    let timedOut = false;
     try {
       raw = actScript.runInContext(context, { timeout: rules.botTimeMs });
     } catch (err) {
       error = errorText(err);
+      timedOut = err && err.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT';
     }
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    if (!error && ms > rules.botTimeMs) error = `timeout: ${ms.toFixed(1)} ms`;
+    if (!error && ms > rules.botTimeMs) {
+      error = `timeout: ${ms.toFixed(1)} ms`;
+      timedOut = true;
+    }
     if (error) {
-      if (/time/i.test(error)) stats.timeouts++;
+      if (timedOut) stats.timeouts++;
       else stats.errors++;
-      stats.lastError = `turno ${obs.turn}: ${error}`;
+      // Guardamos el PRIMER error: suele ser la causa; los siguientes, consecuencias.
+      if (!stats.firstError) stats.firstError = `turno ${obs.turn}: ${error}`;
     }
 
     stats.usedMs += ms;

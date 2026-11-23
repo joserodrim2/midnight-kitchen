@@ -50,7 +50,9 @@ function randomParams(rng) {
 const key = (x, y) => `${x},${y}`;
 
 // Juega una pierna: un bot hace de gato y el otro de ratón durante maxTurns turnos.
-function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
+// `start` es opcional y solo lo usan las pruebas (sim/selftest.js) para fijar dónde
+// empieza cada uno: { cat: [x, y], mouseHole: n, cheese: [[x, y], ...] }.
+function runLeg({ map, params, rules, catBot, mouseBot, seed, record, start }) {
   const rng = makeRng(seed);
   const W = map.width;
   const H = map.height;
@@ -73,10 +75,10 @@ function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
     .slice()
     .sort((a, b) => distToHoles[b[1] * W + b[0]] - distToHoles[a[1] * W + a[0]])
     .slice(0, Math.max(1, Math.floor(walkable.length / 3)));
-  const [cx, cy] = pick(rng, farTiles);
+  const [cx, cy] = start ? start.cat : pick(rng, farTiles);
 
   const cat = { x: cx, y: cy, facing: 'N', stamina: params.staminaMax, sprinted: false };
-  const startHole = randInt(rng, 0, map.holes.length - 1);
+  const startHole = start ? start.mouseHole : randInt(rng, 0, map.holes.length - 1);
   const mouse = {
     x: map.holes[startHole].x,
     y: map.holes[startHole].y,
@@ -105,7 +107,8 @@ function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
     );
     if (options.length) cheese.push(pick(rng, options).slice());
   }
-  for (let i = 0; i < params.cheeseCount; i++) spawnCheese();
+  if (start) cheese = start.cheese.map((c) => c.slice());
+  else for (let i = 0; i < params.cheeseCount; i++) spawnCheese();
 
   for (let turn = 1; turn <= rules.maxTurns; turn++) {
     // ---------------------------------------------------------- observaciones
@@ -201,6 +204,9 @@ function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
         mouse.tunneling = null;
       }
     } else if (
+      // Las reglas escriben túnel y soltar siempre con move 'STAY'. Exigimos eso mismo:
+      // si el simulador fuera más permisivo que el juego real, un bug pasaría desapercibido.
+      ma.move === 'STAY' &&
       mouse.inHole !== null &&
       ma.tunnel !== null &&
       ma.tunnel >= 0 &&
@@ -212,7 +218,7 @@ function runLeg({ map, params, rules, catBot, mouseBot, seed, record }) {
       const tiles = Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
       mouse.tunneling = { to: ma.tunnel, turnsLeft: Math.max(1, Math.ceil(tiles / params.tunnelSpeed)) };
       mouse.inHole = null;
-    } else if (ma.drop && mouse.carrying && mouse.inHole === null) {
+    } else if (ma.move === 'STAY' && ma.drop && mouse.carrying && mouse.inHole === null) {
       cheese.push([mouse.x, mouse.y]);
       mouse.carrying = false;
       mouse.noPickupTile = key(mouse.x, mouse.y);

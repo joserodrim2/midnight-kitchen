@@ -96,7 +96,7 @@ function tournament(botA, botB, opts) {
       health.maxMs = Math.max(health.maxMs, s.maxMs);
       if (s.outOfTime) health.outOfTime++;
       if (s.initError) health.problems.push(`seed ${seed}: createBot falló: ${s.initError}`);
-      if (s.lastError) health.problems.push(`seed ${seed}: ${s.lastError}`);
+      if (s.firstError) health.problems.push(`seed ${seed}: ${s.firstError}`);
     }
 
     const result = m.scoreA > m.scoreB ? 'GANA' : m.scoreA < m.scoreB ? 'pierde' : 'empate';
@@ -116,7 +116,10 @@ function tournament(botA, botB, opts) {
     `Salud de ${botA.name}: ${health.errors} errores, ${health.timeouts} timeouts, ` +
       `turno más lento ${health.maxMs.toFixed(2)} ms, se quedó sin tiempo total ${health.outOfTime} veces`,
   );
+  // El servidor puede ser más lento que tu Mac: dejamos mucho margen bajo los 50 ms.
+  if (health.maxMs > 10) console.log(`  ! Ojo: algún turno tardó más de 10 ms. En el servidor podría pasar de 50 ms.`);
   for (const p of health.problems.slice(0, 10)) console.log(`  ! ${p}`);
+  console.log(`(Con ${n} partidos hay mucho azar: para comparar versiones usa --games 100 o más.)`);
 }
 
 function main() {

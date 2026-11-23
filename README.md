@@ -18,10 +18,12 @@ Las reglas oficiales están en [RULES.md](RULES.md).
 | `sim/render.js` | Dibuja el tablero en la terminal. |
 | `sim/viewer.js` | Genera la repetición HTML para el navegador (`--html`). Se guarda en `replays/`. |
 | `sim/rng.js` | Números aleatorios con semilla (partidas repetibles). |
+| `sim/selftest.js` | Pruebas: situaciones armadas a mano que verifican cada regla del motor. |
 
 ## Comandos
 
 ```bash
+npm test             # pruebas del simulador (correr después de tocar sim/)
 npm run sim          # 20 partidos: bot.js vs greedy
 npm run sim:random   # 20 partidos: bot.js vs random
 npm run watch        # ver un partido turno a turno en la terminal

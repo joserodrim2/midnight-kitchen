@@ -94,7 +94,7 @@ const TEMPLATE = `<!doctype html>
       </div>
       <div class="toggles">
         <label><input type="checkbox" id="showVision" checked> visión del gato</label>
-        <label><input type="checkbox" id="showScent" checked> olor</label>
+        <label><input type="checkbox" id="showScent" checked> olor (lo que huele el gato)</label>
         <label><input type="checkbox" id="showDebug" checked> debugTiles</label>
         <label><input type="checkbox" id="showTrail" checked> rastro</label>
       </div>
