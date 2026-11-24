@@ -30,6 +30,7 @@ npm run watch        # ver un partido turno a turno en la terminal
 npm run replay       # ver un partido en el navegador (reproductor con play, barra y paneles)
 
 node sim/run.js bot.js bots/greedy.js --html --seed 7   # repetición del partido con seed 7
+node sim/run.js bot.js bots/greedy.js --games 72 --real    # en las casas REALES de logs/
 node sim/run.js bot.js bots/greedy.js --games 50 --seed 100
 node sim/run.js bot.js bots/greedy.js --watch --seed 7 --leg 2 --delay 60
 node sim/run.js bot.js bots/greedy.js --theme mansion
