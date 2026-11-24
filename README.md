@@ -76,7 +76,15 @@ De 36 casas reales (72 logs, 23/11):
 
 | v3 | 23/11 | Fase 4: gato con mapa de sospecha (se esparce, se borra con lo visto/olido, se concentra con pistas), `look` hacia la zona más sospechosa, corta el paso a la puerta, sprint; aprende costo de sprint, vista, olfato y olor | |
 
-| v3.1 | 23/11 | gato que se adelanta: predice el camino del ratón a su agujero y lo espera en la primera casilla a la que llega antes; la sospecha fluye hacia la meta del ratón (queso o agujero) | |
+| v3.1 | 23/11 | gato que se adelanta: predice el camino del ratón a su agujero y lo espera en la primera casilla a la que llega antes; la sospecha fluye hacia la meta del ratón (queso o agujero) | 12–2–20 en 34 partidos (rivales nuevos). Ratón 18.3 vs gato rival 18.8 (nos atrapan 5.2). Gato 10.4 vs ratón rival 13.4 (atrapamos 2.0). Tiempos reales: turno ≤ 18 ms, partida ≤ 1226 ms |
+
+### Cómo atrapan a nuestro ratón (387 capturas, logs hasta el 24/11)
+
+- 77% mientras **llevaba queso** a casa.
+- 98% de las veces **ya veía al gato** el turno anterior (casi siempre desde 3 turnos antes).
+- 62% con sprint del gato.
+- Con queso, el ratón **no puede moverse el 22–36% de los turnos** (en algunas casas, 0%).
+  Nuestro ratón calculaba su huida como si fuera igual de rápido con queso que sin queso.
 
 ### v3 en partidas reales y v3.1
 
