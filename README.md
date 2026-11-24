@@ -72,7 +72,7 @@ De 36 casas reales (72 logs, 23/11):
 | v0 | 23/11 | starter (no hace nada) | 0 victorias: el ratón regala 26 por esconderse |
 | v1 | 23/11 | BFS con tabla completa; ratón a queso/agujero; gato vigila queso | 1 de 18: en mansion y ranch `createBot` se pasa de 500 ms |
 | v1.1 | 23/11 | distancias a pedido (sin tabla completa); tiempos en el debug | 4 de 19. Sin errores. Tiempos reales: init ≤ 11 ms, turno ≤ 5 ms, partida ≤ 159 ms. Nos atrapan 3–23 veces por partido |
-| v2 | 23/11 | Fase 3: ratón con miedo (recuerda al gato, lo estima por la campana, evita casillas peligrosas, túnel si lo esperan en la puerta) | |
+| v2 | 23/11 | Fase 3: ratón con miedo (recuerda al gato, lo estima por la campana, evita casillas peligrosas, túnel si lo esperan en la puerta) | 10 de 24. Ratón 20.1 vs gato rival 14.8 (antes ~18 vs ~40). Nuestro gato 3.4 vs ratón rival 17.3. Tiempos reales: turno ≤ 11 ms, partida ≤ 284 ms |
 
 ### Cómo se calibró el ratón de la v2 (128 casas reales vs greedy)
 
