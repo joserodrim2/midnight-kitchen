@@ -258,10 +258,11 @@ function makeGrid(map) {
   }
 
   // Las casillas del camino de `from` a `to`, en formato debugTiles: [x, y, peso].
+  // Es solo para ver la ruta en las repeticiones: dibujamos como mucho 30 casillas.
   function pathTiles(from, to, canWalk = mouseCanWalk) {
     const out = [];
     let i = from;
-    for (let guard = 0; guard < N && i !== to; guard++) {
+    for (let guard = 0; guard < 30 && i !== to; guard++) {
       const d = stepToward(i, to, canWalk);
       if (d === null) break;
       i = idx(xOf(i) + DX[d], yOf(i) + DY[d]);
@@ -270,39 +271,222 @@ function makeGrid(map) {
     return out;
   }
 
+  // Todas las casillas donde puede pararse el gato (piso y mesas).
+  const catTiles = [];
+  for (let i = 0; i < N; i++) if (catCanWalk(i)) catTiles.push(i);
+
   return {
-    W, H, N, idx, xOf, yOf, isTable, catCanWalk, mouseCanWalk,
-    holeAt, holeTiles, entranceTiles, neighbors, bfs, dist, stepToward, nearest, pathTiles,
+    W, H, N, idx, xOf, yOf, isTable, catCanWalk, mouseCanWalk, catTiles,
+    holeAt, holeTiles, entranceTiles, neighbors, bfs, distancesFrom, dist, stepToward, nearest, pathTiles,
   };
 }
 
 // ------------------------------------------------------------------ ratón
-// Versión básica (Fase 2): va al queso más cercano y lo lleva al agujero más cercano.
-// Todavía no le tiene miedo al gato. Eso llega en la Fase 3.
+// Fase 3: el ratón le tiene miedo al gato.
+//   1. Recuerda dónde vio al gato por última vez; si no lo ve pero oye la campana,
+//      estima dónde está.
+//   2. Con eso calcula, para cada casilla, a cuántos pasos podría estar el gato.
+//   3. Solo va por quesos a los que llega antes que el gato, y los lleva al agujero
+//      más seguro.
+//   4. En cada paso compara todas las opciones y evita las casillas cerca del gato.
+//   5. Si el gato espera en la puerta de su agujero, se va por el túnel a otro.
+
+const CAT_MEMORY = 25; // turnos que confiamos en una posición vieja del gato
+// Los dos valores siguientes salen de probar varias combinaciones en las 128 casas reales
+// contra bots/greedy.js (ver README).
+const AGE_PENALTY_MAX = 2; // como mucho, suponemos que el gato se acercó esto desde que lo vimos
+const BELL_DOUBT = 0; // pasos que restamos si la posición del gato es una estimación por la campana
+const CHEESE_DANGER = 4; // un queso con el gato a esta distancia o menos no es seguro
+const FLEE_DISTANCE = 3; // si el gato puede estar a esta distancia o menos, huimos
+const CAMP_TURNS = 3; // turnos con el gato en la puerta antes de irnos por el túnel
 
 /** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
 function createMouse(setup, g) {
+  // Lo último que sabemos del gato: casilla, turno, y si lo vimos (exact) o lo
+  // estimamos por la campana.
+  let cat = null;
+  let campedTurns = 0;
+
+  // ¿A cuántos pasos puede estar el gato de la casilla t? Si la información tiene
+  // `age` turnos, el gato pudo acercarse, así que restamos algo (hasta AGE_PENALTY_MAX:
+  // el gato no sabe dónde estamos y casi nunca viene derecho; restar `age` entero nos
+  // dejaba escondidos un tercio de la partida). Si solo lo estimamos por la campana,
+  // restamos BELL_DOUBT por la duda. Infinity = no sabemos nada.
+  function catDistance(t, turn) {
+    if (!cat) return Infinity;
+    const age = turn - cat.turn;
+    if (age > CAT_MEMORY) return Infinity;
+    const d = g.distancesFrom(cat.tile)[t];
+    if (d === -1) return Infinity;
+    return Math.max(0, d - Math.min(age, AGE_PENALTY_MAX) - (cat.exact ? 0 : BELL_DOUBT));
+  }
+
+  // La campana dice "el gato está a unas X casillas en línea recta", sin dirección.
+  // Candidatas: casillas del gato a esa distancia (±1.5) que NO estamos viendo (si la
+  // viéramos, veríamos al gato). De ellas elegimos la más cercana a donde lo vimos
+  // por última vez; si nunca lo vimos, la más cercana a nosotros (la más peligrosa).
+  //
+  // Es la función que más se ejecuta, así que está optimizada (el perfilador mostró que
+  // se llevaba el 35% del tiempo):
+  //   - solo recorre el cuadrado alrededor nuestro que puede contener el anillo;
+  //   - compara distancias al cuadrado (sin raíz cuadrada);
+  //   - marca las casillas visibles en un array que se reutiliza, con un número de
+  //     "sello" distinto cada turno, en vez de crear un Set nuevo.
+  const seen = new Int32Array(g.N);
+  let stamp = 0;
+  function guessFromBell(here, bell, visible) {
+    stamp++;
+    for (const [x, y] of visible) seen[g.idx(x, y)] = stamp;
+    const mx = g.xOf(here);
+    const my = g.yOf(here);
+    const minSq = Math.max(0, bell - 1.5) ** 2;
+    const maxSq = (bell + 1.5) ** 2;
+    const r = Math.ceil(bell + 1.5);
+    const from = cat ? g.distancesFrom(cat.tile) : g.distancesFrom(here);
+    let best = null;
+    for (let y = Math.max(0, my - r); y <= Math.min(g.H - 1, my + r); y++) {
+      for (let x = Math.max(0, mx - r); x <= Math.min(g.W - 1, mx + r); x++) {
+        const sq = (x - mx) ** 2 + (y - my) ** 2;
+        if (sq < minSq || sq > maxSq) continue;
+        const t = g.idx(x, y);
+        if (!g.catCanWalk(t) || seen[t] === stamp || from[t] === -1) continue;
+        if (best === null || from[t] < from[best]) best = t;
+      }
+    }
+    return best;
+  }
+
+  // El agujero más seguro: el que nos da más ventaja sobre el gato en su entrada
+  // (el gato no entra al agujero, pero puede atraparnos en la puerta).
+  function safestHole(here, turn, except = -1) {
+    const fromHere = g.distancesFrom(here);
+    let best = -1;
+    let bestScore = -Infinity;
+    g.holeTiles.forEach((hole, n) => {
+      if (n === except || fromHere[hole] === -1) return;
+      const advantage = Math.min(catDistance(g.entranceTiles[n], turn), 50) - fromHere[hole];
+      const score = advantage - fromHere[hole] * 0.01; // a igual ventaja, el más cercano
+      if (score > bestScore) {
+        best = n;
+        bestScore = score;
+      }
+    });
+    return best;
+  }
+
+  // El mejor queso: el que suma menos pasos (ir al queso + llevarlo al agujero más
+  // cercano), entre los que no tienen al gato cerca.
+  // (Antes pedíamos llegar al queso antes que el gato. Era demasiado estricto: el gato
+  // no sabe dónde estamos y no corre al mismo queso; casi siempre había algún queso
+  // "más cerca del gato" y el ratón se quedaba escondido.)
+  function bestCheese(here, cheeseTiles, turn) {
+    const fromHere = g.distancesFrom(here);
+    let best = null;
+    let bestCost = Infinity;
+    for (const c of cheeseTiles) {
+      const toCheese = fromHere[c];
+      if (toCheese === -1) continue;
+      if (catDistance(c, turn) <= CHEESE_DANGER) continue; // el gato está al lado del queso
+      const fromCheese = g.distancesFrom(c);
+      const toHome = Math.min(...g.holeTiles.map((h) => (fromCheese[h] === -1 ? Infinity : fromCheese[h])));
+      if (toCheese + toHome < bestCost) {
+        best = c;
+        bestCost = toCheese + toHome;
+      }
+    }
+    return best;
+  }
+
+  // Elige el movimiento: compara quedarse y los 4 vecinos. Cada opción tiene un costo:
+  // pasos que le faltan para llegar al objetivo + castigo si queda cerca del gato.
+  function chooseMove(here, target, turn) {
+    const toTarget = g.distancesFrom(target);
+    let bestMove = 'STAY';
+    let bestCost = Infinity;
+    for (const [move, t] of [['STAY', here], ...g.neighbors[here]]) {
+      let cost = toTarget[t] === -1 ? 999 : toTarget[t];
+      const inHole = g.holeAt[t] !== -1; // dentro de un agujero el gato no nos toca
+      const danger = inHole ? Infinity : catDistance(t, turn);
+      if (danger <= 1) cost += 100; // el gato llega en 1 paso: casi seguro nos atrapa
+      else if (danger === 2) cost += 8; // con un sprint podría llegar
+      else if (danger === 3) cost += 2;
+      if (move === 'STAY' && t !== target) cost += 0.5; // a igual costo, mejor avanzar
+      if (cost < bestCost) {
+        bestMove = move;
+        bestCost = cost;
+      }
+    }
+    return bestMove;
+  }
+
+  // Tiles de debug: el camino elegido y, en rojo intenso (peso 1), dónde creemos que está el gato.
+  function debugTiles(here, target) {
+    const tiles = g.pathTiles(here, target);
+    if (cat) tiles.push([g.xOf(cat.tile), g.yOf(cat.tile), 1]);
+    return tiles;
+  }
+
   /** @param {MouseObservation} obs @returns {Action} */
   return function act(obs) {
     const me = obs.you;
-    if (me.tunneling) return { move: 'STAY', debug: 'en el túnel' };
+    const turn = obs.turn;
+    if (me.tunneling) return { move: 'STAY', debug: `túnel al agujero ${me.tunneling.to}` };
 
     const here = g.idx(me.x, me.y);
+
+    // 1. Actualizar lo que sabemos del gato.
+    if (obs.cat) {
+      cat = { tile: g.idx(obs.cat.x, obs.cat.y), turn, exact: true };
+    } else if (obs.bell !== null) {
+      const guess = guessFromBell(here, obs.bell, obs.visible);
+      if (guess !== null) cat = { tile: guess, turn, exact: false };
+    }
+    for (const e of obs.events) {
+      // Si nos atraparon, el gato estaba donde nos atrapó.
+      if (e.type === 'caught') cat = { tile: g.idx(e.x, e.y), turn: turn - 1, exact: true };
+    }
+    const catNote = cat ? `gato ${cat.exact ? 'visto' : 'estimado'} en ${g.xOf(cat.tile)},${g.yOf(cat.tile)} hace ${turn - cat.turn}t` : 'gato: ni idea';
+
+    // 2. Dentro de un agujero: ¿salimos, esperamos o nos vamos por el túnel?
+    if (me.inHole !== null) {
+      const doorDanger = catDistance(g.entranceTiles[me.inHole], turn);
+      if (doorDanger <= FLEE_DISTANCE) {
+        campedTurns++;
+        const other = safestHole(here, turn, me.inHole);
+        if (campedTurns >= CAMP_TURNS && other !== -1 && catDistance(g.entranceTiles[other], turn) > doorDanger + 3) {
+          campedTurns = 0;
+          return { move: 'STAY', tunnel: other, debug: `gato en la puerta: túnel al agujero ${other}. ${catNote}` };
+        }
+        return { move: 'STAY', debug: `gato en la puerta (${doorDanger} pasos), espero. ${catNote}` };
+      }
+      campedTurns = 0;
+    }
+
+    // 3. Elegir el objetivo.
     let target;
     let why;
-    if (me.carrying) {
-      target = g.nearest(here, g.holeTiles);
-      why = 'llevo el queso al agujero';
+    if (me.carrying || catDistance(here, turn) <= FLEE_DISTANCE) {
+      const hole = safestHole(here, turn);
+      target = g.holeTiles[hole];
+      why = me.carrying ? `llevo el queso al agujero ${hole}` : `¡huyo al agujero ${hole}!`;
     } else {
-      target = g.nearest(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
+      target = bestCheese(here, obs.cheese.map(([x, y]) => g.idx(x, y)), turn);
       why = 'voy al queso';
+      if (target === null) {
+        // Ningún queso es seguro: esperamos en el agujero más seguro.
+        target = g.holeTiles[safestHole(here, turn)];
+        why = 'ningún queso es seguro: me escondo';
+      }
     }
-    if (target === null) return { move: 'STAY', debug: 'no hay objetivo' };
 
+    // Ya estamos escondidos y el objetivo es escondernos: esperar.
+    if (target === here) return { move: 'STAY', debug: `${why}. ${catNote}` };
+
+    // 4. Movernos con cuidado.
     return {
-      move: g.stepToward(here, target) || 'STAY',
-      debug: `${why} en ${g.xOf(target)},${g.yOf(target)} (${g.dist(here, target)} pasos)`,
-      debugTiles: g.pathTiles(here, target),
+      move: chooseMove(here, target, turn),
+      debug: `${why} en ${g.xOf(target)},${g.yOf(target)}. ${catNote}`,
+      debugTiles: debugTiles(here, target),
     };
   };
 }

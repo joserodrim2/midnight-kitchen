@@ -71,4 +71,16 @@ De 36 casas reales (72 logs, 23/11):
 |---|---|---|---|
 | v0 | 23/11 | starter (no hace nada) | 0 victorias: el ratón regala 26 por esconderse |
 | v1 | 23/11 | BFS con tabla completa; ratón a queso/agujero; gato vigila queso | 1 de 18: en mansion y ranch `createBot` se pasa de 500 ms |
-| v1.1 | 23/11 | distancias a pedido (sin tabla completa); tiempos en el debug | |
+| v1.1 | 23/11 | distancias a pedido (sin tabla completa); tiempos en el debug | 4 de 19. Sin errores. Tiempos reales: init ≤ 11 ms, turno ≤ 5 ms, partida ≤ 159 ms. Nos atrapan 3–23 veces por partido |
+| v2 | 23/11 | Fase 3: ratón con miedo (recuerda al gato, lo estima por la campana, evita casillas peligrosas, túnel si lo esperan en la puerta) | |
+
+### Cómo se calibró el ratón de la v2 (128 casas reales vs greedy)
+
+| Versión del ratón | Puntos del ratón | Puntos del gato rival | Turnos escondido |
+|---|---|---|---|
+| v1.1 (sin miedo) | 34.9 | 23.7 | — |
+| v2 primer intento: "llegar al queso antes que el gato" | 15.5 | 11.5 | 160 |
+| v2 final: "el queso no tiene al gato cerca" | 26.4 | 6.7 | 45 |
+
+El primer intento era demasiado miedoso: casi siempre había un queso más cerca del gato y el
+ratón se quedaba escondido (cada 15 turnos escondido = +1 para el gato).
