@@ -8,7 +8,17 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+const { SERVER_SLOWDOWN } = require('./loadBot');
+
 const root = path.join(__dirname, '..');
+
+// Tiempo estimado EN EL SERVIDOR de createBot (el límite real es 500 ms).
+// Exigimos menos de 350 para tener margen.
+function serverInitMs(map) {
+  const t0 = process.hrtime.bigint();
+  createBot({ role: 'cat', map, rules: {} });
+  return (Number(process.hrtime.bigint() - t0) / 1e6) * SERVER_SLOWDOWN;
+}
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(root, 'bot.js'), 'utf8'), context);
 const { makeGrid, createBot } = context;
@@ -75,15 +85,15 @@ const tests = {
     const last = path[path.length - 1];
     return path.length === 8 && last[0] === 5 && last[1] === 1;
   },
-  'createBot es rápido en una casa enorme (45x27)'() {
+  'createBot es rápido en una casa más grande que la mansion (35x21)'() {
     const rows = [];
-    for (let y = 0; y < 27; y++) rows.push(y === 0 || y === 26 ? '#'.repeat(45) : `#${'.'.repeat(43)}#`);
-    rows[0] = `#H${'#'.repeat(43)}`;
-    const t0 = Date.now();
-    createBot({ role: 'mouse', map: makeMap(rows), rules: {} });
-    const ms = Date.now() - t0;
-    console.log(`    (createBot tardó ${ms} ms; el límite es 500)`);
-    return ms < 150;
+    for (let y = 0; y < 21; y++) rows.push(y === 0 || y === 20 ? '#'.repeat(35) : `#${'.'.repeat(33)}#`);
+    rows[0] = `#H${'#'.repeat(33)}`;
+    const map = makeMap(rows);
+    serverInitMs(map); // la primera vez es más lenta (el motor de JS todavía no optimizó)
+    const ms = serverInitMs(map);
+    console.log(`    (servidor estimado: ${ms.toFixed(0)} ms; límite 500)`);
+    return ms < 350;
   },
 };
 
@@ -93,21 +103,20 @@ const logsDir = path.join(root, 'logs');
 if (fs.existsSync(logsDir)) {
   const houses = new Map();
   for (const f of fs.readdirSync(logsDir).filter((f) => f.endsWith('.jsonl'))) {
+    // (los archivos que no terminan en .jsonl, como .DS_Store de macOS, se ignoran)
     const header = JSON.parse(fs.readFileSync(path.join(logsDir, f), 'utf8').split('\n')[0]);
     houses.set(header.house, header);
   }
   tests[`casas reales de logs/ (${houses.size}): createBot rápido y agujeros conectados`] = () => {
     let slowest = 0;
     for (const h of houses.values()) {
-      const t0 = Date.now();
-      createBot({ role: 'cat', map: h.map, rules: h.rules });
-      slowest = Math.max(slowest, Date.now() - t0);
+      slowest = Math.max(slowest, serverInitMs(h.map));
       const g = makeGrid(h.map);
       const e = g.entranceTiles;
       if (e.some((a) => e.some((b) => g.dist(a, b) === -1))) return false;
     }
-    console.log(`    (la casa más lenta tardó ${slowest} ms)`);
-    return slowest < 150;
+    console.log(`    (la casa más lenta: servidor estimado ${slowest.toFixed(0)} ms; límite 500)`);
+    return slowest < 350;
   };
 }
 

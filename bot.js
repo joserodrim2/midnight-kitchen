@@ -183,49 +183,65 @@ function makeGrid(map) {
     neighbors.push(list);
   }
 
+  // Los mismos vecinos en un formato más rápido: un array plano de números, 4 lugares
+  // por casilla (N, S, E, W), con -1 donde no hay paso. El servidor ejecuta los bots
+  // unas 200 veces más lento que una compu normal, así que el BFS tiene que ser liviano.
+  const flatNeighbors = new Int32Array(N * 4).fill(-1);
+  neighbors.forEach((list, i) => list.forEach(([, j], k) => (flatNeighbors[i * 4 + k] = j)));
+  const queue = new Int32Array(N);
+
   // BFS: distancia en pasos desde una o varias casillas de inicio a todas las demás.
   // -1 = no se puede llegar. Funciona como agua que se expande de a una casilla.
-  function bfs(starts, canWalk = mouseCanWalk) {
+  // Sirve para el gato y para el ratón: un agujero tiene una sola entrada, así que
+  // nunca es un atajo, y el camino más corto entre dos casillas de piso es el mismo
+  // para los dos animales.
+  function bfs(starts) {
     const dist = new Int16Array(N).fill(-1);
-    const queue = [];
+    let tail = 0;
     for (const s of starts) {
       dist[s] = 0;
-      queue.push(s);
+      queue[tail++] = s;
     }
-    for (let head = 0; head < queue.length; head++) {
+    for (let head = 0; head < tail; head++) {
       const i = queue[head];
-      for (const [, j] of neighbors[i]) {
-        if (dist[j] === -1 && canWalk(j)) {
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const j = flatNeighbors[k];
+        if (j !== -1 && dist[j] === -1) {
           dist[j] = dist[i] + 1;
-          queue.push(j);
+          queue[tail++] = j;
         }
       }
     }
     return dist;
   }
 
-  // Tabla con TODAS las distancias, calculada una vez al empezar:
-  // allDist[a * N + b] = pasos para ir de a hasta b.
-  // Sirve para el gato y para el ratón: un agujero tiene una sola entrada, así que
-  // nunca es un atajo, y el camino más corto entre dos casillas de piso es el mismo
-  // para los dos animales.
-  const allDist = new Int16Array(N * N).fill(-1);
-  for (let a = 0; a < N; a++) {
-    if (mouseCanWalk(a)) allDist.set(bfs([a]), a * N);
+  // Distancias "a pedido": la primera vez que necesitamos las distancias desde una
+  // casilla hacemos un BFS y lo guardamos (cache) para las veces siguientes.
+  // (La v1 calculaba la tabla completa en createBot y en las casas grandes el servidor
+  // cortaba por pasarse de 500 ms. Ver README.)
+  const cache = new Map();
+  function distancesFrom(a) {
+    let d = cache.get(a);
+    if (!d) {
+      d = bfs([a]);
+      cache.set(a, d);
+    }
+    return d;
   }
-  const dist = (a, b) => allDist[a * N + b];
+  // La distancia de a hasta b es la misma que de b hasta a: usamos la que ya esté guardada.
+  const dist = (a, b) => (cache.has(b) ? cache.get(b)[a] : distancesFrom(a)[b]);
 
   // Primera dirección del camino más corto de `from` a `to`: el vecino que queda
   // más cerca del destino. null si ya llegamos o si no hay camino.
   function stepToward(from, to, canWalk = mouseCanWalk) {
+    const toTarget = distancesFrom(to); // un solo BFS, desde el destino
     let best = null;
-    let bestDist = dist(from, to);
+    let bestDist = toTarget[from];
     for (const [d, j] of neighbors[from]) {
       if (!canWalk(j)) continue;
-      const dj = dist(j, to);
-      if (dj !== -1 && dj < bestDist) {
+      if (toTarget[j] !== -1 && toTarget[j] < bestDist) {
         best = d;
-        bestDist = dj;
+        bestDist = toTarget[j];
       }
     }
     return best;
@@ -233,10 +249,10 @@ function makeGrid(map) {
 
   // De una lista de casillas, la más cercana a `from` (o null si ninguna es alcanzable).
   function nearest(from, targets) {
+    const fromHere = distancesFrom(from); // un solo BFS, desde donde estamos
     let best = null;
     for (const t of targets) {
-      const d = dist(from, t);
-      if (d !== -1 && (best === null || d < dist(from, best))) best = t;
+      if (fromHere[t] !== -1 && (best === null || fromHere[t] < fromHere[best])) best = t;
     }
     return best;
   }
@@ -331,6 +347,24 @@ function createCat(setup, g) {
  * @returns {(obs: CatObservation | MouseObservation) => Action}
  */
 function createBot(setup) {
+  const t0 = Date.now();
   const grid = makeGrid(setup.map);
-  return setup.role === 'cat' ? createCat(setup, grid) : createMouse(setup, grid);
+  const act = setup.role === 'cat' ? createCat(setup, grid) : createMouse(setup, grid);
+  const initMs = Date.now() - t0;
+  let totalMs = 0;
+
+  // Envolvemos act para medir cuánto tarda cada turno EN EL SERVIDOR y anotarlo en el
+  // debug. Así las repeticiones de meow.tel nos dicen si nos acercamos a los límites
+  // (50 ms por turno, 5000 ms por partida, 500 ms para createBot).
+  return function timedAct(obs) {
+    const start = Date.now();
+    const action = act(obs);
+    const ms = Date.now() - start;
+    totalMs += ms;
+    if (action && typeof action === 'object') {
+      const timing = ` [${ms}ms, total ${totalMs}ms, init ${initMs}ms]`;
+      action.debug = ((action.debug || '') + timing).slice(-setup.rules.debugMaxChars);
+    }
+    return action;
+  };
 }

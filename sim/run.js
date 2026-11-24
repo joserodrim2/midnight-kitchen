@@ -10,14 +10,16 @@
 //   --delay MS    velocidad del --watch (por defecto 120 ms por turno)
 //   --leg 1|2     en --watch, mostrar solo esa pierna (1 = gato A vs ratón B)
 //   --html        ver UN partido en el navegador (crea replays/seed-S.html y lo abre)
+//   --real        jugar en las casas REALES guardadas en logs/ (en vez de casas al azar)
 
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { readBot } = require('./loadBot');
+const { readBot, SERVER_SLOWDOWN } = require('./loadBot');
 const { runMatch } = require('./engine');
 const { renderFrame } = require('./render');
 const { buildHtml } = require('./viewer');
+const { loadRealMaps } = require('./maps');
 
 function parseArgs(argv) {
   const opts = { games: 10, seed: 1, theme: null, watch: false, delay: 120, leg: null, html: false };
@@ -31,6 +33,7 @@ function parseArgs(argv) {
     else if (a === '--delay') opts.delay = Number(argv[++i]);
     else if (a === '--leg') opts.leg = Number(argv[++i]);
     else if (a === '--html') opts.html = true;
+    else if (a === '--real') opts.realMaps = loadRealMaps(path.join(__dirname, '..', 'logs'));
     else files.push(a);
   }
   return { opts, files };
@@ -39,7 +42,7 @@ function parseArgs(argv) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function watch(botA, botB, opts) {
-  const match = runMatch(botA, botB, opts.seed, { theme: opts.theme, record: true });
+  const match = runMatch(botA, botB, opts.seed, { theme: opts.theme, realMaps: opts.realMaps, record: true });
   const legs = [
     { leg: match.legs[0], cat: botA.name, mouse: botB.name },
     { leg: match.legs[1], cat: botB.name, mouse: botA.name },
@@ -63,7 +66,7 @@ async function watch(botA, botB, opts) {
 }
 
 function html(botA, botB, opts) {
-  const match = runMatch(botA, botB, opts.seed, { theme: opts.theme, record: true });
+  const match = runMatch(botA, botB, opts.seed, { theme: opts.theme, realMaps: opts.realMaps, record: true });
   const dir = path.join(__dirname, '..', 'replays');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `seed-${opts.seed}.html`);
@@ -75,11 +78,11 @@ function html(botA, botB, opts) {
 
 function tournament(botA, botB, opts) {
   const total = { wins: 0, draws: 0, losses: 0, catPts: 0, mousePts: 0, oppCatPts: 0, oppMousePts: 0 };
-  const health = { timeouts: 0, errors: 0, maxMs: 0, outOfTime: 0, problems: [] };
+  const health = { timeouts: 0, errors: 0, maxMs: 0, maxInitMs: 0, maxGameMs: 0, slowTurns: 0, outOfTime: 0, problems: [] };
 
   for (let g = 0; g < opts.games; g++) {
     const seed = opts.seed + g;
-    const m = runMatch(botA, botB, seed, { theme: opts.theme });
+    const m = runMatch(botA, botB, seed, { theme: opts.theme, realMaps: opts.realMaps });
     const [leg1, leg2] = m.legs; // leg1: A es gato. leg2: A es ratón.
 
     total.catPts += leg1.score.cat;
@@ -94,6 +97,9 @@ function tournament(botA, botB, opts) {
       health.timeouts += s.timeouts;
       health.errors += s.errors;
       health.maxMs = Math.max(health.maxMs, s.maxMs);
+      health.maxInitMs = Math.max(health.maxInitMs, s.initMs);
+      health.maxGameMs = Math.max(health.maxGameMs, s.usedMs);
+      health.slowTurns += s.slowTurns;
       if (s.outOfTime) health.outOfTime++;
       if (s.initError) health.problems.push(`seed ${seed}: createBot falló: ${s.initError}`);
       if (s.firstError) health.problems.push(`seed ${seed}: ${s.firstError}`);
@@ -112,12 +118,13 @@ function tournament(botA, botB, opts) {
   console.log(`${botA.name} vs ${botB.name}: ${total.wins} ganados, ${total.draws} empates, ${total.losses} perdidos`);
   console.log(`Promedio por partido de ${botA.name}: gato ${(total.catPts / n).toFixed(2)}, ratón ${(total.mousePts / n).toFixed(2)}`);
   console.log(`Promedio por partido de ${botB.name}: gato ${(total.oppCatPts / n).toFixed(2)}, ratón ${(total.oppMousePts / n).toFixed(2)}`);
+  console.log(`Salud de ${botA.name}: ${health.errors} errores, ${health.timeouts} timeouts`);
   console.log(
-    `Salud de ${botA.name}: ${health.errors} errores, ${health.timeouts} timeouts, ` +
-      `turno más lento ${health.maxMs.toFixed(2)} ms, se quedó sin tiempo total ${health.outOfTime} veces`,
+    `Tiempos ESTIMADOS en el servidor (×${SERVER_SLOWDOWN}): createBot ${health.maxInitMs.toFixed(0)} ms (límite 500), ` +
+      `turno más lento ${health.maxMs.toFixed(0)} ms (límite 50), partida más larga ${health.maxGameMs.toFixed(0)} ms (límite 5000)`,
   );
-  // El servidor puede ser más lento que tu Mac: dejamos mucho margen bajo los 50 ms.
-  if (health.maxMs > 10) console.log(`  ! Ojo: algún turno tardó más de 10 ms. En el servidor podría pasar de 50 ms.`);
+  if (health.slowTurns) console.log(`  ! ${health.slowTurns} turnos pasarían de 50 ms en el servidor`);
+  if (health.outOfTime) console.log(`  ! ${health.outOfTime} piernas se quedarían sin tiempo total en el servidor`);
   for (const p of health.problems.slice(0, 10)) console.log(`  ! ${p}`);
   console.log(`(Con ${n} partidos hay mucho azar: para comparar versiones usa --games 100 o más.)`);
 }

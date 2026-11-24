@@ -44,10 +44,30 @@ Lo que aprendamos de ellas, lo anotamos abajo y ajustamos el simulador.
 
 ## Lo aprendido de las repeticiones reales
 
-_(vacío por ahora)_
+De 36 casas reales (72 logs, 23/11):
+
+- **El servidor es ~200 veces más lento que una compu normal.** La v1 calculaba todas las
+  distancias en `createBot` (~2 ms local) y en mansion y ranch el servidor cortaba con
+  `init failed: timeout`: el bot se quedaba quieto los 400 turnos. Por eso el simulador
+  multiplica los tiempos por `SERVER_SLOWDOWN = 200` y el bot anota su tiempo real en el debug.
+- Cada tipo de casa tiene siempre el mismo tamaño, agujeros y mesas; el plano cambia:
+
+  | Tipo | Tamaño | Agujeros | Mesas |
+  |---|---|---|---|
+  | cottage | 19×13 | 4 | 10 |
+  | kitchen | 25×17 | 4 | 14 |
+  | pantry | 25×17 | 4 | 28 |
+  | mansion | 29×19 | 3 | 20 |
+  | ranch | 31×15 | 8 | 10 |
+
+- Quesos a la vez: 3–6. Visión del gato: 5–9. Visión del ratón: 4–6.
+- Stamina máxima: 20–40. Costo del sprint: 4, 5, 7 u 8. Recupera 1 por turno.
+- `debugMaxTiles` es 400.
 
 ## Historial de versiones subidas
 
 | Versión | Fecha | Cambio | Resultado |
 |---|---|---|---|
-| v0 | | starter (no hace nada) | |
+| v0 | 23/11 | starter (no hace nada) | 0 victorias: el ratón regala 26 por esconderse |
+| v1 | 23/11 | BFS con tabla completa; ratón a queso/agujero; gato vigila queso | 1 de 18: en mansion y ranch `createBot` se pasa de 500 ms |
+| v1.1 | 23/11 | distancias a pedido (sin tabla completa); tiempos en el debug | |

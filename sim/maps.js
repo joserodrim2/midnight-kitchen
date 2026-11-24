@@ -1,16 +1,32 @@
 // Generador de casas al azar.
-// Las reglas dicen que hay casitas chicas, mansiones con pocos agujeros, ranchos con
-// muchos y despensas llenas de mesas. Los rangos de abajo son SUPOSICIONES nuestras:
-// el juego real no los publica. Si en las repeticiones vemos otras medidas, se ajustan acá.
+// Tamaño, agujeros y mesas de cada tipo salen de 36 casas reales (logs del 23/11): en el
+// juego real son siempre iguales para cada tipo y lo que cambia es el plano. La cantidad
+// de paredes internas ("walls") es una suposición nuestra.
 
+const fs = require('fs');
+const path = require('path');
 const { randInt, pick, shuffle } = require('./rng');
 
 const THEMES = {
-  cottage: { width: [13, 17], height: [9, 13], holes: [3, 5], tables: [2, 5], walls: [2, 4] },
-  mansion: { width: [27, 35], height: [17, 23], holes: [2, 4], tables: [4, 8], walls: [8, 14] },
-  ranch: { width: [21, 29], height: [13, 19], holes: [7, 11], tables: [2, 6], walls: [4, 8] },
-  pantry: { width: [17, 25], height: [11, 17], holes: [3, 6], tables: [15, 30], walls: [3, 6] },
+  cottage: { width: [19, 19], height: [13, 13], holes: [4, 4], tables: [10, 10], walls: [4, 7] },
+  kitchen: { width: [25, 25], height: [17, 17], holes: [4, 4], tables: [14, 14], walls: [6, 10] },
+  pantry: { width: [25, 25], height: [17, 17], holes: [4, 4], tables: [28, 28], walls: [6, 10] },
+  mansion: { width: [29, 29], height: [19, 19], holes: [3, 3], tables: [20, 20], walls: [10, 16] },
+  ranch: { width: [31, 31], height: [15, 15], holes: [8, 8], tables: [10, 10], walls: [6, 10] },
 };
+
+// Casas REALES: los planos que vienen en el encabezado de cada turn log de meow.tel.
+// Jugar en ellas es la prueba más fiel que tenemos.
+function loadRealMaps(logsDir) {
+  if (!fs.existsSync(logsDir)) return [];
+  const houses = new Map();
+  for (const f of fs.readdirSync(logsDir).filter((f) => f.endsWith('.jsonl'))) {
+    const header = JSON.parse(fs.readFileSync(path.join(logsDir, f), 'utf8').split('\n')[0]);
+    const { width, height, rows, holes } = header.map;
+    houses.set(header.house, { theme: header.houseType, width, height, rows, holes });
+  }
+  return [...houses.values()];
+}
 
 const DIRS4 = [[0, -1], [0, 1], [1, 0], [-1, 0]];
 
@@ -150,4 +166,4 @@ function tryGenerate(rng, themeName) {
   };
 }
 
-module.exports = { generateMap, THEMES };
+module.exports = { generateMap, loadRealMaps, THEMES };

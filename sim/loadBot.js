@@ -7,6 +7,12 @@ const path = require('path');
 const vm = require('vm');
 const { makeRng } = require('./rng');
 
+// El servidor de meow.tel ejecuta los bots MUCHO más lento que una compu normal.
+// Lo medimos con los logs reales: createBot de la v1 tardaba ~1.8 ms aquí y pasaba
+// el límite de 500 ms; con ~2.2 ms aquí, el servidor cortaba. 500 / 2.3 ≈ 200.
+// Multiplicamos los tiempos locales por este factor para estimar los del servidor.
+const SERVER_SLOWDOWN = 200;
+
 const MOVES = ['N', 'S', 'E', 'W', 'STAY'];
 const DIRS = ['N', 'S', 'E', 'W'];
 
@@ -44,30 +50,49 @@ function startBot(bot, setup, seed, rules) {
       },
     },
     __rng: makeRng(seed),
+    // Reloj de alta precisión para medir el tiempo del bot DESDE ADENTRO de la caja
+    // de arena. Medir desde afuera incluye el costo fijo de vm (~0.02 ms por llamada),
+    // que multiplicado por SERVER_SLOWDOWN daría tiempos falsos.
+    __now: () => Number(process.hrtime.bigint()) / 1e6,
   });
 
-  const stats = { usedMs: 0, maxMs: 0, timeouts: 0, errors: 0, outOfTime: false, initError: null, firstError: null };
+  // Todos los tiempos de `stats` son estimaciones del servidor (local × SERVER_SLOWDOWN).
+  const stats = {
+    initMs: 0, usedMs: 0, maxMs: 0, slowTurns: 0, timeouts: 0, errors: 0,
+    outOfTime: false, initError: null, firstError: null,
+  };
 
   try {
     vm.runInContext('Math.random = __rng;', context);
     new vm.Script(bot.code, { filename: bot.file }).runInContext(context, { timeout: rules.initTimeMs });
     // Pasamos los datos como texto JSON: así el bot recibe una copia y no puede
-    // modificar el estado interno del simulador.
+    // modificar el estado interno del simulador. Lo convertimos antes de medir el tiempo.
     context.__setupJson = JSON.stringify(setup);
-    vm.runInContext('globalThis.__act = createBot(JSON.parse(__setupJson));', context, {
-      timeout: rules.initTimeMs,
-    });
+    vm.runInContext('globalThis.__setup = JSON.parse(__setupJson);', context);
+    vm.runInContext(
+      'const __t = __now(); globalThis.__act = createBot(__setup); globalThis.__elapsed = __now() - __t;',
+      context,
+      { timeout: rules.initTimeMs },
+    );
+    stats.initMs = context.__elapsed * SERVER_SLOWDOWN;
+    if (stats.initMs > rules.initTimeMs) {
+      stats.initError = `init failed: timeout (servidor estimado ${stats.initMs.toFixed(0)} ms)`;
+    }
   } catch (err) {
     stats.initError = errorText(err);
   }
 
-  const actScript = new vm.Script('__act(JSON.parse(__obsJson))');
+  const parseScript = new vm.Script('globalThis.__obs = JSON.parse(__obsJson);');
+  const actScript = new vm.Script(
+    '(() => { const t = __now(); const r = __act(__obs); globalThis.__elapsed = __now() - t; return r; })()',
+  );
 
   function act(obs) {
     logs.length = 0;
     if (stats.initError || stats.outOfTime) return { action: { move: 'STAY' }, logs: [], error: null, ms: 0 };
 
     context.__obsJson = JSON.stringify(obs);
+    parseScript.runInContext(context);
     const t0 = process.hrtime.bigint();
     let raw;
     let error = null;
@@ -78,11 +103,15 @@ function startBot(bot, setup, seed, rules) {
       error = errorText(err);
       timedOut = err && err.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT';
     }
-    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    if (!error && ms > rules.botTimeMs) {
-      error = `timeout: ${ms.toFixed(1)} ms`;
+    const localMs = Number(process.hrtime.bigint() - t0) / 1e6;
+    if (!error && localMs > rules.botTimeMs) {
+      error = `timeout: ${localMs.toFixed(1)} ms`;
       timedOut = true;
     }
+    // Un turno suelto lento puede ser ruido de la compu (por ejemplo, el recolector de
+    // basura), así que no lo cortamos: lo contamos. El total de la partida sí se corta.
+    const ms = error ? localMs * SERVER_SLOWDOWN : context.__elapsed * SERVER_SLOWDOWN;
+    if (ms > rules.botTimeMs) stats.slowTurns++;
     if (error) {
       if (timedOut) stats.timeouts++;
       else stats.errors++;
@@ -109,4 +138,4 @@ function safeJson(value) {
   }
 }
 
-module.exports = { readBot, startBot };
+module.exports = { readBot, startBot, SERVER_SLOWDOWN };

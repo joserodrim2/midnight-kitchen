@@ -27,22 +27,24 @@ const RULES = {
 
 const DIRS = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 
+// Los marcados con (real) salen de 36 casas reales (logs del 23/11). El resto siguen
+// siendo suposiciones: los logs no los muestran.
 function randomParams(rng) {
   return {
-    catVision: randInt(rng, 4, 9), // alcance del cono de visión del gato
-    mouseVision: randInt(rng, 3, 5), // radio de visión del ratón
+    catVision: randInt(rng, 5, 9), // (real) alcance del cono de visión del gato
+    mouseVision: randInt(rng, 4, 6), // (real) radio de visión del ratón
     tableSpot: randInt(rng, 1, 2), // bajo una mesa, el gato solo ve al ratón a esta distancia
     smellRadius: randInt(rng, 2, 4), // el gato huele casillas a esta distancia (Manhattan)
     scentLife: randInt(rng, 8, 30), // turnos que tarda el olor en desaparecer
     bellRange: randInt(rng, 5, 12), // distancia a la que el ratón oye la campana
     bellLoudFactor: 1.5, // al esprintar, la campana se oye más lejos
     bellNoise: 0.15, // la distancia que oye el ratón tiene ±15% de error
-    staminaMax: randInt(rng, 10, 30),
-    sprintCost: randInt(rng, 3, 8),
-    staminaRegen: pick(rng, [0.5, 1, 1]), // stamina recuperada por turno sin esprintar
+    staminaMax: randInt(rng, 20, 40), // (real)
+    sprintCost: randInt(rng, 4, 8), // (real: vimos 4, 5, 7 y 8)
+    staminaRegen: 1, // (real) stamina recuperada por turno sin esprintar
     heavyChance: 0.2 + rng() * 0.4, // probabilidad de que el queso no deje moverse ese turno
     tunnelSpeed: randInt(rng, 3, 8), // casillas por turno dentro de los túneles
-    cheeseCount: randInt(rng, 1, 3), // quesos en la casa a la vez
+    cheeseCount: randInt(rng, 3, 6), // (real) quesos en la casa a la vez
     cheeseRespawn: randInt(rng, 3, 15), // turnos hasta que aparece queso nuevo
   };
 }
@@ -370,9 +372,13 @@ function bfsDistances(W, H, sources, canWalk) {
 
 // Un partido = dos piernas en la misma casa con los mismos números:
 // gato A vs ratón B, y después gato B vs ratón A.
+// opts.realMaps: lista de casas reales; si viene, se juega en una de ellas en vez de
+// generar una casa al azar.
 function runMatch(botA, botB, seed, opts = {}) {
   const rng = makeRng(seed);
-  const map = generateMap(rng, opts.theme);
+  const map = opts.realMaps && opts.realMaps.length
+    ? opts.realMaps[seed % opts.realMaps.length]
+    : generateMap(rng, opts.theme);
   const params = randomParams(rng);
   const rules = { ...RULES };
   const leg1 = runLeg({ map, params, rules, catBot: botA, mouseBot: botB, seed: seed * 7 + 1, record: opts.record });
