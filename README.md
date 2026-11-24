@@ -76,6 +76,25 @@ De 36 casas reales (72 logs, 23/11):
 
 | v3 | 23/11 | Fase 4: gato con mapa de sospecha (se esparce, se borra con lo visto/olido, se concentra con pistas), `look` hacia la zona más sospechosa, corta el paso a la puerta, sprint; aprende costo de sprint, vista, olfato y olor | |
 
+| v3.1 | 23/11 | gato que se adelanta: predice el camino del ratón a su agujero y lo espera en la primera casilla a la que llega antes; la sospecha fluye hacia la meta del ratón (queso o agujero) | |
+
+### v3 en partidas reales y v3.1
+
+Logs de la v3 (24 partidos): 11 ganados, 2 empates, 11 perdidos. El gato aprende **exactamente**
+la vista y el costo del sprint reales. Ve al ratón el 32% de los turnos, pero de 393
+persecuciones solo 47 terminaron en captura: seguirlo por detrás no sirve (los dos van a
+1 casilla por turno).
+
+Pruebas para la v3.1 (casas reales, contra el ratón v2):
+
+| Idea | Puntos del gato | ¿Se queda? |
+|---|---|---|
+| v3 | 19.5 | — |
+| cortar en la puerta siempre (no solo con queso) | 17.4 | no |
+| esprintar solo si al ratón le queda recorrido | 18.2 | no |
+| **adelantarse: esperarlo en su camino** | 22.8 | sí |
+| + la sospecha fluye hacia su meta (400 partidos, semillas nuevas) | 21.1 → 21.9; contra v3: 222–161 → **269–123** | sí |
+
 ### Gato de la v3 (128 casas reales)
 
 | Rival | v2 (gato viejo) | v3 |

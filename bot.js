@@ -508,6 +508,7 @@ const SCENT_TRUST = 0.3; // usamos el rastro de olor solo si su intensidad es al
 const OUTSIDE_TRAIL = 0.05; // lo que queda de la sospecha lejos de un rastro fresco
 const HOLE_WEIGHT = 0.5; // ir a esperar a la puerta de un agujero vale la mitad
 const CHASE_SPRINT_DISTANCE = 4; // esprintamos para acercarnos si el ratón está a esta distancia o más
+const DRIFT = 0.5; // parte de la sospecha que fluye hacia la meta del ratón (queso o agujero)
 
 const DIR_LIST = ['N', 'E', 'S', 'W'];
 const TURN_RIGHT = { N: 'E', E: 'S', S: 'W', W: 'N' };
@@ -525,6 +526,9 @@ function createCat(setup, g) {
   let prevScent = new Map(); // casilla -> intensidad del olor el turno anterior
   let prevStamina = null;
   let sprintedLast = false;
+  // ¿El ratón lleva queso? Lo sabemos por los eventos (y cuando lo vemos).
+  let mouseCarrying = false;
+  const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
   // ---------------------------------------------------------- aprender números
   function learn(obs, here) {
@@ -555,9 +559,12 @@ function createCat(setup, g) {
   }
 
   // ------------------------------------------------------ 1. esparcir el mapa
-  // Cada casilla reparte su sospecha en partes iguales entre ella y sus vecinas.
+  // Cada casilla reparte su sospecha entre ella y sus vecinas. El ratón no camina al
+  // azar: sin queso va hacia un queso, con queso hacia un agujero. Por eso una parte
+  // (DRIFT) de la sospecha "fluye" hacia las vecinas que lo acercan a su meta
+  // (`goalDist`: distancia de cada casilla a la meta más cercana). El resto se reparte parejo.
   // Un agujero además manda un poco a los otros agujeros (el ratón pudo tomar un túnel).
-  function diffuse() {
+  function diffuse(goalDist) {
     spread.fill(0);
     const holes = g.holeTiles.length;
     for (let t = 0; t < N; t++) {
@@ -569,12 +576,21 @@ function createCat(setup, g) {
         for (const h of g.holeTiles) if (h !== t) spread[h] += leak / (holes - 1);
       }
       let count = 1;
-      for (let k = t * 4; k < t * 4 + 4; k++) if (g.flatNeighbors[k] !== -1) count++;
-      const share = mass / count;
+      let downhill = 0; // vecinas que acercan a la meta
+      for (let k = t * 4; k < t * 4 + 4; k++) {
+        const j = g.flatNeighbors[k];
+        if (j === -1) continue;
+        count++;
+        if (goalDist && goalDist[j] !== -1 && goalDist[j] < goalDist[t]) downhill++;
+      }
+      const drift = downhill > 0 ? mass * DRIFT : 0;
+      const share = (mass - drift) / count;
       spread[t] += share;
       for (let k = t * 4; k < t * 4 + 4; k++) {
         const j = g.flatNeighbors[k];
-        if (j !== -1) spread[j] += share;
+        if (j === -1) continue;
+        spread[j] += share;
+        if (drift > 0 && goalDist[j] !== -1 && goalDist[j] < goalDist[t]) spread[j] += drift / downhill;
       }
     }
     [belief, spread] = [spread, belief]; // intercambiamos los arrays en vez de crear nuevos
@@ -644,19 +660,41 @@ function createCat(setup, g) {
   }
 
   // ----------------------------------------------------------- decidir
-  // Si vemos al ratón: ¿lo perseguimos o le cortamos el camino a su agujero?
-  function chaseTarget(here, mouseTile, carrying) {
+  // ¿A qué agujero va a correr el ratón que nos ve? Al más cercano de los que alcanza
+  // antes que nosotros (llega al agujero en m pasos y pasa por la puerta en m-1; nosotros
+  // llegamos a la puerta en c: está a salvo si m <= c). Si no hay ninguno, al más cercano.
+  function predictHole(here, mouseTile) {
     const fromMouse = g.distancesFrom(mouseTile);
     const fromCat = g.distancesFrom(here);
-    if (carrying) {
-      // Va a su agujero más cercano. Si llegamos a la puerta antes que él, lo esperamos ahí.
-      let hole = -1;
-      g.holeTiles.forEach((h, n) => {
-        if (fromMouse[h] !== -1 && (hole === -1 || fromMouse[h] < fromMouse[g.holeTiles[hole]])) hole = n;
-      });
-      if (hole !== -1) {
-        const door = g.entranceTiles[hole];
-        if (fromCat[door] < fromMouse[g.holeTiles[hole]] - 1) return { target: door, why: `le corto el paso en la puerta del agujero ${hole}` };
+    let nearest = -1;
+    let nearestSafe = -1;
+    g.holeTiles.forEach((h, n) => {
+      const m = fromMouse[h];
+      if (m === -1) return;
+      if (nearest === -1 || m < fromMouse[g.holeTiles[nearest]]) nearest = n;
+      const safe = fromCat[g.entranceTiles[n]] === -1 || m <= fromCat[g.entranceTiles[n]];
+      if (safe && (nearestSafe === -1 || m < fromMouse[g.holeTiles[nearestSafe]])) nearestSafe = n;
+    });
+    return nearestSafe !== -1 ? nearestSafe : nearest;
+  }
+
+  // Si vemos al ratón: NOS ADELANTAMOS. Seguirlo por detrás no funciona (los dos
+  // avanzamos 1 casilla por turno). Predecimos su camino hasta su agujero y buscamos
+  // la primera casilla del camino a la que llegamos antes que él, o en el mismo turno
+  // (si terminamos en la misma casilla, lo atrapamos). Vamos ahí.
+  function chaseTarget(here, mouseTile) {
+    const hole = predictHole(here, mouseTile);
+    if (hole === -1) return { target: mouseTile, why: 'lo persigo' };
+    const holeTile = g.holeTiles[hole];
+    const fromCat = g.distancesFrom(here);
+    let t = mouseTile;
+    for (let k = 1; t !== holeTile && k < 60; k++) {
+      const d = g.stepToward(t, holeTile);
+      if (d === null) break;
+      t = g.idx(g.xOf(t) + DX[d], g.yOf(t) + DY[d]); // casilla donde estará el ratón en k turnos
+      if (g.holeAt[t] !== -1) break; // dentro del agujero ya no lo alcanzamos
+      if (fromCat[t] !== -1 && fromCat[t] <= k) {
+        return { target: t, why: `me adelanto: lo espero en ${g.xOf(t)},${g.yOf(t)} (llega en ${k})` };
       }
     }
     return { target: mouseTile, why: 'lo persigo' };
@@ -745,13 +783,25 @@ function createCat(setup, g) {
   return function act(obs) {
     const here = g.idx(obs.you.x, obs.you.y);
     learn(obs, here);
-    diffuse();
+
+    // ¿Adónde quiere ir el ratón? Con queso, a un agujero; sin queso, al queso más cercano.
+    for (const e of obs.events) {
+      if (e.type === 'pickup') mouseCarrying = true;
+      if (e.type === 'delivered' || e.type === 'caught' || e.type === 'dropped') mouseCarrying = false;
+    }
+    if (obs.mouse) mouseCarrying = obs.mouse.carrying;
+    const goalDist = mouseCarrying
+      ? toHoles
+      : obs.cheese.length ? g.bfs(obs.cheese.map(([x, y]) => g.idx(x, y))) : null;
+
+    diffuse(goalDist);
     observe(obs, here);
 
     let target;
     let why;
+    const mouseTile = obs.mouse ? g.idx(obs.mouse.x, obs.mouse.y) : null;
     if (obs.mouse) {
-      ({ target, why } = chaseTarget(here, g.idx(obs.mouse.x, obs.mouse.y), obs.mouse.carrying));
+      ({ target, why } = chaseTarget(here, mouseTile));
     } else {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
@@ -760,8 +810,9 @@ function createCat(setup, g) {
     const move = target === null ? null : g.stepToward(here, target, g.catCanWalk);
     let sprint = false;
     if (move && obs.mouse) {
-      // Esprintar si el ratón está muy cerca (el sprint puede pasar por encima de él) o
-      // lejos (para acercarnos rápido). A distancia 3 no: no llega y gasta stamina.
+      // Esprintar si el objetivo está muy cerca (el sprint puede pasar por encima del
+      // ratón) o lejos (para acercarnos rápido). A distancia 3 no: no llega y gasta stamina.
+      // (Probamos "esprintar solo si al ratón le queda recorrido": fue peor. Ver README.)
       const d = g.dist(here, target);
       sprint = (d <= 2 || d >= CHASE_SPRINT_DISTANCE) && shouldSprint(here, move, target, obs.you.stamina);
     }
