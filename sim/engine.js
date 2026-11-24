@@ -42,7 +42,9 @@ function randomParams(rng) {
     staminaMax: randInt(rng, 20, 40), // (real)
     sprintCost: randInt(rng, 4, 8), // (real: vimos 4, 5, 7 y 8)
     staminaRegen: 1, // (real) stamina recuperada por turno sin esprintar
-    heavyChance: 0.2 + rng() * 0.4, // probabilidad de que el queso no deje moverse ese turno
+    // (real) probabilidad de que el queso no deje moverse ese turno: en los logs del 24/11
+    // hay casas con 0% y casas con 22–36%.
+    heavyChance: rng() < 0.3 ? 0 : 0.22 + rng() * 0.14,
     tunnelSpeed: randInt(rng, 3, 8), // casillas por turno dentro de los túneles
     cheeseCount: randInt(rng, 3, 6), // (real) quesos en la casa a la vez
     cheeseRespawn: randInt(rng, 3, 15), // turnos hasta que aparece queso nuevo

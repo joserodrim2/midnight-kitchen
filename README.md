@@ -78,6 +78,25 @@ De 36 casas reales (72 logs, 23/11):
 
 | v3.1 | 23/11 | gato que se adelanta: predice el camino del ratón a su agujero y lo espera en la primera casilla a la que llega antes; la sospecha fluye hacia la meta del ratón (queso o agujero) | 12–2–20 en 34 partidos (rivales nuevos). Ratón 18.3 vs gato rival 18.8 (nos atrapan 5.2). Gato 10.4 vs ratón rival 13.4 (atrapamos 2.0). Tiempos reales: turno ≤ 18 ms, partida ≤ 1226 ms |
 
+| v4 | 24/11 | ratón que entiende el peso del queso: mide su velocidad con queso, calcula la huida con ella, cuenta el sprint del gato (ve su stamina), prefiere quesos cerca de un agujero y suelta el queso gratis (estando pesado) si el gato está cerca | |
+
+### Ratón v4 (600 partidos contra v3.1, casas reales, semillas nuevas)
+
+Los dos tienen el mismo gato, así que la diferencia es el ratón. Neto = lo que saca el ratón
+menos lo que le saca el gato v3.1.
+
+| Ratón | Neto por partido | Partidos |
+|---|---|---|
+| v3.1 | +0.5 | — |
+| v4, soltar queso también si "no llego a casa" | +2.5 | 355–227 |
+| v4 sin soltar queso | +3.2 | 356–222 |
+| **v4, soltar solo si estoy pesado (gratis)** | **+4.0** | **375–207** |
+
+Sin "el gato puede esprintar", el neto bajaba 1.6 puntos. Soltar el queso cuando el ratón sí
+podía moverse le costaba un turno de huida: lo atrapaban igual el 36% de las veces.
+El perfilador mostró que `debugTiles` del gato se llevaba el 27% del tiempo; arreglado, la
+partida más larga estimada bajó de 4.2 s a 1.8 s (×50).
+
 ### Cómo atrapan a nuestro ratón (387 capturas, logs hasta el 24/11)
 
 - 77% mientras **llevaba queso** a casa.
