@@ -74,6 +74,19 @@ De 36 casas reales (72 logs, 23/11):
 | v1.1 | 23/11 | distancias a pedido (sin tabla completa); tiempos en el debug | 4 de 19. Sin errores. Tiempos reales: init ≤ 11 ms, turno ≤ 5 ms, partida ≤ 159 ms. Nos atrapan 3–23 veces por partido |
 | v2 | 23/11 | Fase 3: ratón con miedo (recuerda al gato, lo estima por la campana, evita casillas peligrosas, túnel si lo esperan en la puerta) | 10 de 24. Ratón 20.1 vs gato rival 14.8 (antes ~18 vs ~40). Nuestro gato 3.4 vs ratón rival 17.3. Tiempos reales: turno ≤ 11 ms, partida ≤ 284 ms |
 
+| v3 | 23/11 | Fase 4: gato con mapa de sospecha (se esparce, se borra con lo visto/olido, se concentra con pistas), `look` hacia la zona más sospechosa, corta el paso a la puerta, sprint; aprende costo de sprint, vista, olfato y olor | |
+
+### Gato de la v3 (128 casas reales)
+
+| Rival | v2 (gato viejo) | v3 |
+|---|---|---|
+| greedy | 98–24, gato 2.3 pts | 127–1, gato 26.3 pts |
+| v2 | — | 117–9, gato 20.3 pts (el gato viejo le sacaba 0.8) |
+
+En el camino: el sprint a distancia 1 nunca se activaba (pedía que la segunda casilla
+"acercara más", imposible estando pegado). Corregido, el gato pasó de 19 a 26 puntos
+contra greedy. `SERVER_SLOWDOWN` bajó de 200 a 50 con los tiempos reales de v1.1 y v2.
+
 ### Cómo se calibró el ratón de la v2 (128 casas reales vs greedy)
 
 | Versión del ratón | Puntos del ratón | Puntos del gato rival | Turnos escondido |

@@ -7,11 +7,15 @@ const path = require('path');
 const vm = require('vm');
 const { makeRng } = require('./rng');
 
-// El servidor de meow.tel ejecuta los bots MUCHO más lento que una compu normal.
-// Lo medimos con los logs reales: createBot de la v1 tardaba ~1.8 ms aquí y pasaba
-// el límite de 500 ms; con ~2.2 ms aquí, el servidor cortaba. 500 / 2.3 ≈ 200.
-// Multiplicamos los tiempos locales por este factor para estimar los del servidor.
-const SERVER_SLOWDOWN = 200;
+// El servidor de meow.tel ejecuta los bots más lento que una compu normal, y cuánto
+// depende del estilo del código. Medido con logs reales (el bot anota su tiempo en el debug):
+//   - v1 (iteradores, destructuring en bucles): ~200 veces más lento.
+//   - v1.1: estimado local ×200 = 738 ms, real 159 ms  => factor ~46.
+//   - v2:   estimado local ×200 = 2758 ms, real 284 ms => factor ~20.
+// Usamos 50: conservador para el estilo actual (arrays tipados, bucles simples).
+// Si se vuelve a escribir código "pesado" (for...of con destructuring en bucles grandes),
+// el factor real puede volver a ~200: revisar los tiempos reales en el debug.
+const SERVER_SLOWDOWN = 50;
 
 const MOVES = ['N', 'S', 'E', 'W', 'STAY'];
 const DIRS = ['N', 'S', 'E', 'W'];

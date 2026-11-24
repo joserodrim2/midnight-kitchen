@@ -276,7 +276,7 @@ function makeGrid(map) {
   for (let i = 0; i < N; i++) if (catCanWalk(i)) catTiles.push(i);
 
   return {
-    W, H, N, idx, xOf, yOf, isTable, catCanWalk, mouseCanWalk, catTiles,
+    W, H, N, idx, xOf, yOf, isTable, catCanWalk, mouseCanWalk, catTiles, flatNeighbors,
     holeAt, holeTiles, entranceTiles, neighbors, bfs, distancesFrom, dist, stepToward, nearest, pathTiles,
   };
 }
@@ -492,35 +492,288 @@ function createMouse(setup, g) {
 }
 
 // ------------------------------------------------------------------- gato
-// Versión básica (Fase 2): si ve al ratón, va hacia él; si no, espera junto al queso
-// más cercano y gira para mirar alrededor. La versión de verdad llega en la Fase 4.
+// Fase 4: el gato lleva un "mapa de sospecha" (belief): para cada casilla, qué tan
+// probable es que el ratón esté ahí. Cada turno:
+//   1. el mapa se esparce (el ratón se movió como mucho 1 casilla);
+//   2. lo que vemos u olemos sin ratón se borra;
+//   3. las pistas lo concentran: verlo, un rastro fresco de olor, un evento.
+// Con el mapa decide adónde ir y hacia dónde mirar. Si ve al ratón, lo persigue o le
+// corta el camino al agujero, y esprinta cuando el sprint lo alcanza.
+// También aprende los números ocultos de la casa: costo del sprint, alcance de la
+// vista, radio del olfato y velocidad a la que se borra el olor.
+
+const TUNNEL_LEAK = 0.05; // parte de la sospecha de un agujero que "viaja" a los otros cada turno
+const TABLE_HIDE = 0.3; // una mesa vista de lejos puede esconder al ratón: borramos solo el 70%
+const SCENT_TRUST = 0.3; // usamos el rastro de olor solo si su intensidad es al menos esta
+const OUTSIDE_TRAIL = 0.05; // lo que queda de la sospecha lejos de un rastro fresco
+const HOLE_WEIGHT = 0.5; // ir a esperar a la puerta de un agujero vale la mitad
+const CHASE_SPRINT_DISTANCE = 4; // esprintamos para acercarnos si el ratón está a esta distancia o más
+
+const DIR_LIST = ['N', 'E', 'S', 'W'];
+const TURN_RIGHT = { N: 'E', E: 'S', S: 'W', W: 'N' };
 
 /** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
 function createCat(setup, g) {
-  const turnRight = { N: 'E', E: 'S', S: 'W', W: 'N' };
+  const N = g.N;
+  let belief = new Float32Array(N);
+  let spread = new Float32Array(N);
+  // Al empezar, el ratón está en alguno de los agujeros.
+  for (const h of g.holeTiles) belief[h] = 1 / g.holeTiles.length;
+
+  // Lo que aprendemos de esta casa (empezamos con valores razonables).
+  const learned = { sprintCost: 5, vision: 3, smellRadius: 0, scentDecay: 0.05, decaySamples: 0 };
+  let prevScent = new Map(); // casilla -> intensidad del olor el turno anterior
+  let prevStamina = null;
+  let sprintedLast = false;
+
+  // ---------------------------------------------------------- aprender números
+  function learn(obs, here) {
+    // Costo del sprint: cuánta stamina perdimos el turno que esprintamos.
+    if (sprintedLast && prevStamina !== null && prevStamina > obs.you.stamina) {
+      learned.sprintCost = prevStamina - obs.you.stamina;
+    }
+    prevStamina = obs.you.stamina;
+
+    // Alcance de la vista: la casilla visible más lejana (en línea recta).
+    const cx = g.xOf(here);
+    const cy = g.yOf(here);
+    for (const [x, y] of obs.visible) learned.vision = Math.max(learned.vision, Math.hypot(x - cx, y - cy));
+
+    // Radio del olfato y velocidad del olor: comparamos cada casilla con el turno anterior.
+    const nowScent = new Map();
+    for (const [x, y, s] of obs.scent) {
+      const t = g.idx(x, y);
+      nowScent.set(t, s);
+      learned.smellRadius = Math.max(learned.smellRadius, Math.abs(x - cx) + Math.abs(y - cy));
+      const before = prevScent.get(t);
+      if (before !== undefined && s < before && before - s < 0.5) {
+        learned.decaySamples++;
+        learned.scentDecay += (before - s - learned.scentDecay) / learned.decaySamples; // promedio
+      }
+    }
+    prevScent = nowScent;
+  }
+
+  // ------------------------------------------------------ 1. esparcir el mapa
+  // Cada casilla reparte su sospecha en partes iguales entre ella y sus vecinas.
+  // Un agujero además manda un poco a los otros agujeros (el ratón pudo tomar un túnel).
+  function diffuse() {
+    spread.fill(0);
+    const holes = g.holeTiles.length;
+    for (let t = 0; t < N; t++) {
+      let mass = belief[t];
+      if (mass === 0) continue;
+      if (g.holeAt[t] !== -1 && holes > 1) {
+        const leak = mass * TUNNEL_LEAK;
+        mass -= leak;
+        for (const h of g.holeTiles) if (h !== t) spread[h] += leak / (holes - 1);
+      }
+      let count = 1;
+      for (let k = t * 4; k < t * 4 + 4; k++) if (g.flatNeighbors[k] !== -1) count++;
+      const share = mass / count;
+      spread[t] += share;
+      for (let k = t * 4; k < t * 4 + 4; k++) {
+        const j = g.flatNeighbors[k];
+        if (j !== -1) spread[j] += share;
+      }
+    }
+    [belief, spread] = [spread, belief]; // intercambiamos los arrays en vez de crear nuevos
+  }
+
+  function onlyAt(t) {
+    belief.fill(0);
+    belief[t] = 1;
+  }
+
+  // --------------------------------------- 2 y 3. usar lo que vemos y olemos
+  function observe(obs, here) {
+    // Eventos del turno anterior: dicen exactamente dónde está el ratón ahora.
+    for (const e of obs.events) {
+      if (e.type === 'caught') onlyAt(g.holeTiles[e.respawnHole]);
+      else if (e.type === 'delivered') onlyAt(g.holeTiles[e.hole]);
+      else if (e.type === 'pickup' || e.type === 'dropped') onlyAt(g.idx(e.x, e.y));
+    }
+
+    if (obs.mouse) {
+      onlyAt(g.idx(obs.mouse.x, obs.mouse.y));
+      return;
+    }
+
+    // Lo que vemos sin ratón: se borra. Bajo una mesa lejana podría esconderse.
+    const cx = g.xOf(here);
+    const cy = g.yOf(here);
+    for (const [x, y] of obs.visible) {
+      const t = g.idx(x, y);
+      const near = Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= 1;
+      belief[t] *= g.isTable(t) && !near ? TABLE_HIDE : 0;
+    }
+
+    // Lo que olemos sin olor: si el ratón estuviera ahí, dejaría olor de intensidad 1.
+    const r = learned.smellRadius;
+    const smelled = new Set(obs.scent.map(([x, y]) => g.idx(x, y)));
+    for (let y = Math.max(0, cy - r); y <= Math.min(g.H - 1, cy + r); y++) {
+      for (let x = Math.max(0, cx - r); x <= Math.min(g.W - 1, cx + r); x++) {
+        const t = g.idx(x, y);
+        if (Math.abs(x - cx) + Math.abs(y - cy) <= r && !smelled.has(t) && g.holeAt[t] === -1) belief[t] = 0;
+      }
+    }
+
+    // Rastro fresco: el olor más fuerte dice dónde estuvo el ratón hace `age` turnos,
+    // así que ahora está a `age` pasos o menos de ahí.
+    let fresh = null;
+    for (const [x, y, s] of obs.scent) if (!fresh || s > fresh[2]) fresh = [x, y, s];
+    if (fresh && fresh[2] >= SCENT_TRUST) {
+      const age = (1 - fresh[2]) / Math.max(learned.scentDecay, 0.01);
+      const fromTrail = g.distancesFrom(g.idx(fresh[0], fresh[1]));
+      for (let t = 0; t < N; t++) {
+        if (belief[t] > 0 && (fromTrail[t] === -1 || fromTrail[t] > age + 1)) belief[t] *= OUTSIDE_TRAIL;
+      }
+    }
+
+    // Normalizar: que todo sume 1. Si nos quedamos sin sospechas (las pistas se
+    // contradicen), volvemos a empezar: el ratón puede estar en cualquier lugar no visto.
+    let total = 0;
+    for (let t = 0; t < N; t++) total += belief[t];
+    if (total < 1e-9) {
+      const visible = new Set(obs.visible.map(([x, y]) => g.idx(x, y)));
+      for (let t = 0; t < N; t++) belief[t] = g.mouseCanWalk(t) && !visible.has(t) ? 1 : 0;
+      total = 0;
+      for (let t = 0; t < N; t++) total += belief[t];
+    }
+    for (let t = 0; t < N; t++) belief[t] /= total;
+  }
+
+  // ----------------------------------------------------------- decidir
+  // Si vemos al ratón: ¿lo perseguimos o le cortamos el camino a su agujero?
+  function chaseTarget(here, mouseTile, carrying) {
+    const fromMouse = g.distancesFrom(mouseTile);
+    const fromCat = g.distancesFrom(here);
+    if (carrying) {
+      // Va a su agujero más cercano. Si llegamos a la puerta antes que él, lo esperamos ahí.
+      let hole = -1;
+      g.holeTiles.forEach((h, n) => {
+        if (fromMouse[h] !== -1 && (hole === -1 || fromMouse[h] < fromMouse[g.holeTiles[hole]])) hole = n;
+      });
+      if (hole !== -1) {
+        const door = g.entranceTiles[hole];
+        if (fromCat[door] < fromMouse[g.holeTiles[hole]] - 1) return { target: door, why: `le corto el paso en la puerta del agujero ${hole}` };
+      }
+    }
+    return { target: mouseTile, why: 'lo persigo' };
+  }
+
+  // Si no lo vemos: la casilla con más sospecha, castigando la distancia.
+  function searchTarget(here) {
+    const fromCat = g.distancesFrom(here);
+    let best = null;
+    let bestScore = 0;
+    for (let t = 0; t < N; t++) {
+      if (belief[t] === 0) continue;
+      const hole = g.holeAt[t];
+      const goal = hole === -1 ? t : g.entranceTiles[hole];
+      if (fromCat[goal] === -1) continue;
+      const score = (belief[t] * (hole === -1 ? 1 : HOLE_WEIGHT)) / (fromCat[goal] + 4);
+      if (score > bestScore) {
+        best = goal;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  // ¿Conviene esprintar hacia `move`? Hace falta stamina y que las dos casillas del
+  // sprint sean caminables.
+  //   - Ratón pegado (distancia 1): sí. El sprint pasa por su casilla y la siguiente,
+  //     así que si huye en línea recta lo atrapamos igual.
+  //   - Si no: solo si la segunda casilla nos acerca todavía más al objetivo.
+  function shouldSprint(here, move, target, stamina) {
+    if (stamina < learned.sprintCost) return false;
+    const x2 = g.xOf(here) + 2 * DX[move];
+    const y2 = g.yOf(here) + 2 * DY[move];
+    if (x2 < 0 || y2 < 0 || x2 >= g.W || y2 >= g.H) return false;
+    const one = g.idx(g.xOf(here) + DX[move], g.yOf(here) + DY[move]);
+    const two = g.idx(x2, y2);
+    if (!g.catCanWalk(one) || !g.catCanWalk(two)) return false;
+    const toTarget = g.distancesFrom(target);
+    if (toTarget[here] === 1) return true;
+    return toTarget[two] !== -1 && toTarget[two] < toTarget[one];
+  }
+
+  // Hacia dónde mirar desde `from`: la dirección cuyo cono de visión cubre más sospecha.
+  function bestLook(from, facing) {
+    const fx = g.xOf(from);
+    const fy = g.yOf(from);
+    const R = Math.ceil(learned.vision);
+    const sums = { N: 0, E: 0, S: 0, W: 0 };
+    for (let y = Math.max(0, fy - R); y <= Math.min(g.H - 1, fy + R); y++) {
+      for (let x = Math.max(0, fx - R); x <= Math.min(g.W - 1, fx + R); x++) {
+        const p = belief[g.idx(x, y)];
+        if (p === 0) continue;
+        const dx = x - fx;
+        const dy = y - fy;
+        if (dx * dx + dy * dy > R * R) continue;
+        if (-dy >= 1 && Math.abs(dx) <= -dy) sums.N += p;
+        if (dy >= 1 && Math.abs(dx) <= dy) sums.S += p;
+        if (dx >= 1 && Math.abs(dy) <= dx) sums.E += p;
+        if (-dx >= 1 && Math.abs(dy) <= -dx) sums.W += p;
+      }
+    }
+    let best = TURN_RIGHT[facing]; // si no hay nada que mirar, giramos para explorar
+    let bestSum = 0;
+    for (const d of DIR_LIST) {
+      if (sums[d] > bestSum) {
+        best = d;
+        bestSum = sums[d];
+      }
+    }
+    return best;
+  }
+
+  // Tiles de debug: las casillas más sospechosas (peso según la sospecha) y el objetivo.
+  function debugTiles(target) {
+    let max = 0;
+    for (let t = 0; t < N; t++) max = Math.max(max, belief[t]);
+    const tiles = [];
+    for (let t = 0; t < N && tiles.length < 60; t++) {
+      if (belief[t] > max * 0.2) tiles.push([g.xOf(t), g.yOf(t), belief[t] / max]);
+    }
+    if (target !== null) tiles.push([g.xOf(target), g.yOf(target), 1]);
+    return tiles;
+  }
 
   /** @param {CatObservation} obs @returns {Action} */
   return function act(obs) {
     const here = g.idx(obs.you.x, obs.you.y);
+    learn(obs, here);
+    diffuse();
+    observe(obs, here);
 
+    let target;
+    let why;
     if (obs.mouse) {
-      const target = g.idx(obs.mouse.x, obs.mouse.y);
-      return {
-        move: g.stepToward(here, target, g.catCanWalk) || 'STAY',
-        debug: `veo al ratón en ${obs.mouse.x},${obs.mouse.y}: voy`,
-        debugTiles: g.pathTiles(here, target, g.catCanWalk),
-      };
+      ({ target, why } = chaseTarget(here, g.idx(obs.mouse.x, obs.mouse.y), obs.mouse.carrying));
+    } else {
+      target = searchTarget(here);
+      why = 'busco donde más sospecho';
     }
 
-    const cheese = g.nearest(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
-    if (cheese !== null && cheese !== here) {
-      return {
-        move: g.stepToward(here, cheese, g.catCanWalk) || 'STAY',
-        debug: `voy a vigilar el queso en ${g.xOf(cheese)},${g.yOf(cheese)}`,
-        debugTiles: g.pathTiles(here, cheese, g.catCanWalk),
-      };
+    const move = target === null ? null : g.stepToward(here, target, g.catCanWalk);
+    let sprint = false;
+    if (move && obs.mouse) {
+      // Esprintar si el ratón está muy cerca (el sprint puede pasar por encima de él) o
+      // lejos (para acercarnos rápido). A distancia 3 no: no llega y gasta stamina.
+      const d = g.dist(here, target);
+      sprint = (d <= 2 || d >= CHASE_SPRINT_DISTANCE) && shouldSprint(here, move, target, obs.you.stamina);
     }
-    return { move: 'STAY', look: turnRight[obs.you.facing], debug: 'vigilo: giro para mirar' };
+    sprintedLast = sprint;
+
+    // Mirar: hacia el ratón si lo vemos; si no, hacia la zona más sospechosa.
+    const after = move ? g.idx(g.xOf(here) + DX[move], g.yOf(here) + DY[move]) : here;
+    const look = bestLook(after, move || obs.you.facing);
+
+    const note = `${why}${target !== null ? ` (${g.xOf(target)},${g.yOf(target)})` : ''}` +
+      ` | sprint cuesta ${learned.sprintCost}, veo ${learned.vision.toFixed(1)}, huelo ${learned.smellRadius}, olor -${learned.scentDecay.toFixed(3)}/t`;
+    return { move: move || 'STAY', sprint, look, debug: note, debugTiles: debugTiles(target) };
   };
 }
 
