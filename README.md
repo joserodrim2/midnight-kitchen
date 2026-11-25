@@ -1,6 +1,16 @@
 # Midnight Kitchen
 
-Mi bot para el reto de Meowtel (cierra el 30/11/2026 a las 23:59, hora de Argentina).
+Mi bot para el reto de Meowtel (cierra el **4/12/2026 a las 23:59:59**, hora de Argentina).
+
+## Plan hasta el cierre
+
+| Fecha | Qué |
+|---|---|
+| 26/11 | v5.3: el ratón ya no corre riesgo de pasarse de 5 s (más rápido + seguro de tiempo) |
+| 27–30/11 | una mejora por versión, medida con `sim/metrics.js` en los logs reales (no con ganados/perdidos) |
+| 1/12 | última versión con cambios de estrategia |
+| 2/12 | **versión final congelada** |
+| 2–4/12 | preparar la entrevista: repasar el código parte por parte y practicar cambios en vivo |
 Las reglas oficiales están en [RULES.md](RULES.md).
 
 ## Estructura
@@ -21,6 +31,7 @@ Las reglas oficiales están en [RULES.md](RULES.md).
 | `sim/viewer.js` | Genera la repetición HTML para el navegador (`--html`). Se guarda en `replays/`. |
 | `sim/rng.js` | Números aleatorios con semilla (partidas repetibles). |
 | `sim/selftest.js` | Pruebas: situaciones armadas a mano que verifican cada regla del motor. |
+| `sim/metrics.js` | Métricas de una tanda de logs reales: capturas por persecución, entregas permitidas, stamina, tiempos. |
 
 ## Comandos
 
@@ -36,6 +47,7 @@ node sim/run.js bot.js bots/greedy.js --games 72 --real    # en las casas REALES
 node sim/run.js bot.js bots/greedy.js --games 50 --seed 100
 node sim/run.js bot.js bots/greedy.js --watch --seed 7 --leg 2 --delay 60
 node sim/run.js bot.js bots/greedy.js --theme mansion
+node sim/metrics.js ~/Downloads/logs-v5.3   # métricas de los logs reales de una versión
 ```
 
 ## Ojo: el simulador NO es el juego real
@@ -88,7 +100,9 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5.1 | 25/11 | gato: túneles con tiempo de viaje real y tasa de túnel aprendida por ratón; **acecho** junto al queso más probable; **stamina dosificada** (reserva de 2 sprints para el remate). Ratón sin cambios | 13–2–13 en 28 partidos. Gato 14.6 vs 15.8: atrapa más (3.3) pero el ratón rival entrega más (5.3 vs 3.9). Ver abajo |
 
-| v5.2 | 26/11 | gato: **sin acecho** (se queda la stamina dosificada y los túneles con tiempo real) | |
+| v5.2 | 26/11 | gato: **sin acecho** (se queda la stamina dosificada y los túneles con tiempo real) | 17–0–11 en 28. Gato: persecución→captura 22% (v5: 15%), sin stamina 15% (v5: 35%). Ratón llegó a **4146 ms** de 5000 en mansion |
+
+| v5.3 | 26/11 | ratón **más rápido** (bucles con índice, sin for...of ni Math.hypot; mismas decisiones: 0 diferencias en 2400 turnos) y **seguro de tiempo**: desde 3 s mide el mapa del gato con menos casillas; desde 4.3 s se esconde sin pensar | |
 
 ### v5.1 en partidas reales: el acecho falló (26/11)
 
