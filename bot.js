@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2.
+// Midnight Kitchen: bot de joserodrim2. Versión v5.1.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -780,12 +780,35 @@ function createMouse(setup, g) {
 // También aprende los números ocultos de la casa: costo del sprint, alcance de la
 // vista, radio del olfato y velocidad a la que se borra el olor.
 
-const TUNNEL_LEAK = 0.05; // parte de la sospecha de un agujero que "viaja" a los otros cada turno
 const TABLE_HIDE = 0.3; // una mesa vista de lejos puede esconder al ratón: borramos solo el 70%
 const SCENT_TRUST = 0.3; // usamos el rastro de olor solo si su intensidad es al menos esta
 const OUTSIDE_TRAIL = 0.05; // lo que queda de la sospecha lejos de un rastro fresco
 const HOLE_WEIGHT = 0.5; // ir a esperar a la puerta de un agujero vale la mitad
 const DRIFT = 0.5; // parte de la sospecha que fluye hacia la meta del ratón (queso o agujero)
+
+// v5.1: números medidos en los logs reales (436 logs, 25/11). Ver README.
+// Túneles: todos los agujeros se conectan con todos. En 1154 viajes reales, un viaje tarda
+// unos TUNNEL_BASE + TUNNEL_PER_TILE × distancia turnos (10 casillas ≈ 4 turnos, 30 ≈ 9).
+const TUNNEL_BASE = 1.8;
+const TUNNEL_PER_TILE = 0.24;
+// El 33% de las veces que un ratón entra a un agujero, se va por un túnel. Es el punto de
+// partida: durante la partida lo ajustamos a lo que hace ESTE ratón (ver learnTunnels).
+const TUNNEL_PRIOR = 0.33;
+const TUNNEL_PRIOR_WEIGHT = 6; // cuántas observaciones "vale" el dato de los logs
+// Acecho: al salir de un agujero, el 76% de los ratones va al queso más cercano a ese
+// agujero. Si no tenemos pistas frescas, lo esperamos ahí: a AMBUSH_DISTANCE pasos del
+// queso, del lado contrario a su agujero (en 212 emboscadas reales que terminaron en
+// captura, 131 fueron de ese lado), quietos, mirando el queso y recuperando stamina.
+const HUNT_TURNS = 6; // con una pista de hace menos turnos que esto, cazamos; si no, acechamos
+const AMBUSH_DISTANCE = 4;
+const AMBUSH_STICKY = 1.5; // cambiamos de queso solo si el otro es esto más probable
+// Stamina: el 81% de las capturas reales usó 1 o 2 sprints en los últimos 3 turnos, y el
+// gato atrapa el 38–41% de las persecuciones si empieza con 2 o más sprints disponibles
+// (24% si no). Por eso guardamos RESERVE_SPRINTS para el remate.
+const RESERVE_SPRINTS = 2;
+const POUNCE_DISTANCE = 3; // a esta distancia del ratón o menos, rematamos: se usa la reserva
+const TRAVEL_SPRINT_DISTANCE = 6; // sin ver al ratón, esprintamos solo para ir lejos...
+const TRAVEL_KEEP = 0.6; // ...y si después del sprint nos queda al menos el 60% de la stamina
 
 const DIR_LIST = ['N', 'E', 'S', 'W'];
 const TURN_RIGHT = { N: 'E', E: 'S', S: 'W', W: 'N' };
@@ -805,7 +828,46 @@ function createCat(setup, g) {
   let sprintedLast = false;
   // ¿El ratón lleva queso? Lo sabemos por los eventos (y cuando lo vemos).
   let mouseCarrying = false;
+  let lastClue = 0; // v5.1: turno de la última pista buena del ratón
+  let maxStamina = 0; // v5.1: la stamina con la que empezamos (la máxima)
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
+
+  // v5.1: túneles con tiempo de viaje. travel[a][b] = turnos para ir del agujero a al b.
+  // La sospecha que entra a un túnel no está en el mapa mientras viaja: la guardamos en
+  // `transit` (un "calendario" circular) y aparece en el agujero de destino al llegar.
+  const holeCount = g.holeTiles.length;
+  const travel = g.holeTiles.map((a) => g.holeTiles.map((b) =>
+    Math.max(1, Math.round(TUNNEL_BASE + TUNNEL_PER_TILE * (Math.abs(g.xOf(a) - g.xOf(b)) + Math.abs(g.yOf(a) - g.yOf(b)))))));
+  const RING = Math.max(1, ...travel.flat()) + 1;
+  const transit = new Float32Array(RING * holeCount); // transit[(turno % RING) * holeCount + b]
+  let clock = 0;
+  const transitMass = () => transit.reduce((a, b) => a + b, 0);
+
+  // v5.1: ¿qué tan seguido usa túneles ESTE ratón? Empezamos con lo de los logs (33%) y
+  // lo ajustamos: cuando sabemos en qué agujero estaba (entregó o lo atrapamos) y después
+  // agarra un queso, miramos si ese queso queda más cerca de OTRO agujero (= salió por otro).
+  let knownHole = -1; // agujero donde sabemos que está, desde el último evento
+  let tunnelSeen = 0;
+  let tunnelChecks = 0;
+  const tunnelRate = () => (tunnelSeen + TUNNEL_PRIOR * TUNNEL_PRIOR_WEIGHT) / (tunnelChecks + TUNNEL_PRIOR_WEIGHT);
+  function learnTunnels(obs) {
+    for (const e of obs.events) {
+      if (e.type === 'delivered') knownHole = e.hole;
+      else if (e.type === 'caught') knownHole = e.respawnHole;
+      else if (e.type === 'pickup' && knownHole !== -1) {
+        const fromCheese = g.distancesFrom(g.idx(e.x, e.y));
+        let nearest = 0;
+        g.holeTiles.forEach((h, n) => { if (fromCheese[h] < fromCheese[g.holeTiles[nearest]]) nearest = n; });
+        tunnelChecks++;
+        if (nearest !== knownHole) tunnelSeen++;
+        knownHole = -1;
+      }
+    }
+    if (obs.mouse) knownHole = -1; // lo vimos afuera: ya no sabemos de qué agujero vino
+  }
+  // Parte de la sospecha de un agujero que entra al túnel cada turno. El esparcido manda la
+  // mitad del resto a la puerta, así que por visita: share / (share + (1 - share) / 2) = rate.
+  const tunnelShare = () => { const r = tunnelRate(); return r / (2 - r); };
 
   // ---------------------------------------------------------- aprender números
   function learn(obs, here) {
@@ -840,17 +902,28 @@ function createCat(setup, g) {
   // azar: sin queso va hacia un queso, con queso hacia un agujero. Por eso una parte
   // (DRIFT) de la sospecha "fluye" hacia las vecinas que lo acercan a su meta
   // (`goalDist`: distancia de cada casilla a la meta más cercana). El resto se reparte parejo.
-  // Un agujero además manda un poco a los otros agujeros (el ratón pudo tomar un túnel).
+  // v5.1: un agujero manda una parte (tunnelShare) al túnel, hacia los otros agujeros por
+  // igual (en los logs el destino es casi al azar), y llega después de travel[a][b] turnos.
   function diffuse(goalDist) {
     spread.fill(0);
-    const holes = g.holeTiles.length;
+    clock++;
+    const share = holeCount > 1 ? tunnelShare() : 0;
+    // Llegadas de este turno: aparecen en su agujero.
+    const slot = (clock % RING) * holeCount;
+    for (let b = 0; b < holeCount; b++) {
+      spread[g.holeTiles[b]] += transit[slot + b];
+      transit[slot + b] = 0;
+    }
     for (let t = 0; t < N; t++) {
       let mass = belief[t];
       if (mass === 0) continue;
-      if (g.holeAt[t] !== -1 && holes > 1) {
-        const leak = mass * TUNNEL_LEAK;
+      const a = g.holeAt[t];
+      if (a !== -1 && share > 0) {
+        const leak = mass * share;
         mass -= leak;
-        for (const h of g.holeTiles) if (h !== t) spread[h] += leak / (holes - 1);
+        for (let b = 0; b < holeCount; b++) {
+          if (b !== a) transit[((clock + travel[a][b]) % RING) * holeCount + b] += leak / (holeCount - 1);
+        }
       }
       let count = 1;
       let downhill = 0; // vecinas que acercan a la meta
@@ -861,12 +934,12 @@ function createCat(setup, g) {
         if (goalDist && goalDist[j] !== -1 && goalDist[j] < goalDist[t]) downhill++;
       }
       const drift = downhill > 0 ? mass * DRIFT : 0;
-      const share = (mass - drift) / count;
-      spread[t] += share;
+      const even = (mass - drift) / count;
+      spread[t] += even;
       for (let k = t * 4; k < t * 4 + 4; k++) {
         const j = g.flatNeighbors[k];
         if (j === -1) continue;
-        spread[j] += share;
+        spread[j] += even;
         if (drift > 0 && goalDist[j] !== -1 && goalDist[j] < goalDist[t]) spread[j] += drift / downhill;
       }
     }
@@ -877,6 +950,7 @@ function createCat(setup, g) {
 
   function onlyAt(t) {
     belief.fill(0);
+    transit.fill(0); // sabemos dónde está: no está viajando
     belief[t] = 1;
     maxBelief = 1;
   }
@@ -928,7 +1002,8 @@ function createCat(setup, g) {
 
     // Normalizar: que todo sume 1. Si nos quedamos sin sospechas (las pistas se
     // contradicen), volvemos a empezar: el ratón puede estar en cualquier lugar no visto.
-    let total = 0;
+    // v5.1: lo que está viajando por los túneles también cuenta.
+    let total = transitMass();
     for (let t = 0; t < N; t++) total += belief[t];
     if (total < 1e-9) {
       const visible = new Set(obs.visible.map(([x, y]) => g.idx(x, y)));
@@ -941,6 +1016,7 @@ function createCat(setup, g) {
       belief[t] /= total;
       if (belief[t] > maxBelief) maxBelief = belief[t]; // para debugTiles, sin recorrer otra vez
     }
+    for (let i = 0; i < transit.length; i++) transit[i] /= total;
   }
 
   // ----------------------------------------------------------- decidir
@@ -1001,6 +1077,80 @@ function createCat(setup, g) {
       }
     }
     return best;
+  }
+
+  // v5.1: ACECHO. ¿A qué queso va a ir el ratón? Cada parte del mapa de sospecha "vota" por
+  // un queso, con su probabilidad como peso:
+  //   - en el piso: por el queso más cercano a esa casilla;
+  //   - en un agujero: por el queso más cercano a ese agujero (en los logs, el 76% de las
+  //     veces el ratón sale y va a ese queso);
+  //   - viajando por un túnel: por el queso más cercano al agujero de destino.
+  // Vigilamos el queso con más votos.
+  let guarded = -1; // queso que estamos vigilando (para no cambiar a cada rato)
+  let guardSpot = -1; // dónde nos sentamos a vigilarlo (no lo cambiamos mientras sea el mismo queso)
+  function ambushSpot(here, cheeseTiles) {
+    const dists = cheeseTiles.map((c) => g.distancesFrom(c));
+    const nearestCheese = (t) => {
+      let best = -1;
+      for (let k = 0; k < cheeseTiles.length; k++) {
+        const d = dists[k][t];
+        if (d !== -1 && (best === -1 || d < dists[best][t])) best = k;
+      }
+      return best;
+    };
+    const votes = new Float64Array(cheeseTiles.length);
+    for (let t = 0; t < N; t++) {
+      if (belief[t] === 0) continue;
+      const k = nearestCheese(t);
+      if (k !== -1) votes[k] += belief[t];
+    }
+    for (let b = 0; b < holeCount; b++) {
+      let mass = 0;
+      for (let slot = 0; slot < RING; slot++) mass += transit[slot * holeCount + b];
+      const k = mass > 0 ? nearestCheese(g.holeTiles[b]) : -1;
+      if (k !== -1) votes[k] += mass;
+    }
+    let pick = 0;
+    for (let k = 1; k < votes.length; k++) if (votes[k] > votes[pick]) pick = k;
+    const old = cheeseTiles.indexOf(guarded);
+    if (old !== -1 && votes[old] * AMBUSH_STICKY >= votes[pick]) pick = old;
+    const cheese = cheeseTiles[pick];
+    const sameCheese = cheese === guarded;
+    guarded = cheese;
+    const fromCheese = dists[pick];
+    if (sameCheese && guardSpot !== -1 && fromCheese[guardSpot] === AMBUSH_DISTANCE) return { spot: guardSpot, cheese };
+
+    // Dónde sentarnos: a AMBUSH_DISTANCE del queso y NO del lado de la puerta por donde
+    // llega el ratón (si nos ve venir, no viene). Entre esas casillas, la más cercana a esa
+    // puerta: cuando agarre el queso y vuelva, le cortamos el paso.
+    let door = -1;
+    g.holeTiles.forEach((h, n) => {
+      if (fromCheese[h] !== -1 && (door === -1 || fromCheese[h] < fromCheese[g.holeTiles[door]])) door = n;
+    });
+    const fromDoor = door === -1 ? null : g.distancesFrom(g.entranceTiles[door]);
+    const cheeseToDoor = fromDoor ? fromDoor[cheese] : 0;
+    const fromCat = g.distancesFrom(here);
+    let spot = cheese;
+    let bestScore = Infinity;
+    for (const t of g.catTiles) {
+      if (fromCheese[t] !== AMBUSH_DISTANCE || fromCat[t] === -1) continue;
+      if (fromDoor && fromDoor[t] < cheeseToDoor) continue; // del lado de la puerta: nos vería
+      const score = (fromDoor ? fromDoor[t] : 0) + fromCat[t] * 0.01;
+      if (score < bestScore) {
+        spot = t;
+        bestScore = score;
+      }
+    }
+    guardSpot = spot;
+    return { spot, cheese };
+  }
+
+  // Dirección para mirar desde `from` hacia la casilla `t` (el eje con más diferencia).
+  function dirTo(from, t) {
+    const dx = g.xOf(t) - g.xOf(from);
+    const dy = g.yOf(t) - g.yOf(from);
+    if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'E' : 'W';
+    return dy > 0 ? 'S' : 'N';
   }
 
   // ¿Conviene esprintar hacia `move`? Hace falta stamina y que las dos casillas del
@@ -1073,6 +1223,8 @@ function createCat(setup, g) {
     learn(obs, here);
 
     // ¿Adónde quiere ir el ratón? Con queso, a un agujero; sin queso, al queso más cercano.
+    learnTunnels(obs);
+    if (obs.turn === 1 || obs.you.stamina > maxStamina) maxStamina = obs.you.stamina; // empezamos llenos
     for (const e of obs.events) {
       if (e.type === 'pickup') mouseCarrying = true;
       if (e.type === 'delivered' || e.type === 'caught' || e.type === 'dropped') mouseCarrying = false;
@@ -1085,33 +1237,53 @@ function createCat(setup, g) {
     diffuse(goalDist);
     observe(obs, here);
 
+    // v5.1: ¿cuándo tuvimos la última pista buena? (verlo, que agarre o suelte queso, un rastro fresco)
+    if (obs.mouse || obs.events.some((e) => e.type === 'pickup' || e.type === 'dropped') ||
+      obs.scent.some(([, , s]) => s >= SCENT_TRUST)) lastClue = obs.turn;
+
     let target;
     let why;
+    let watch = null; // en el acecho, el queso que miramos
     const mouseTile = obs.mouse ? g.idx(obs.mouse.x, obs.mouse.y) : null;
     if (obs.mouse) {
       ({ target, why } = chaseTarget(here, mouseTile));
+    } else if (!mouseCarrying && obs.cheese.length && obs.turn - lastClue > HUNT_TURNS) {
+      // v5.1: sin pistas frescas y sin queso en la boca del ratón: lo acechamos en su queso.
+      const ambush = ambushSpot(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
+      target = ambush.spot;
+      watch = ambush.cheese;
+      why = `acecho el queso ${g.xOf(watch)},${g.yOf(watch)}`;
     } else {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
     }
 
-    const move = target === null ? null : g.stepToward(here, target, g.catCanWalk);
+    const move = target === null || target === here ? null : g.stepToward(here, target, g.catCanWalk);
+    // v5.1: dosificar la stamina. Guardamos RESERVE_SPRINTS para el remate.
+    //   - Viendo al ratón: si está a POUNCE_DISTANCE o menos, rematamos (usamos la reserva);
+    //     si está más lejos, esprintamos solo si después nos queda la reserva.
+    //   - Sin verlo: solo para ir lejos y si nos queda al menos TRAVEL_KEEP de la stamina.
+    // (v5 esprintaba siempre que acercaba: en los logs reales, el 36% de los turnos en que
+    // veía al ratón no tenía stamina, y no atrapó nunca a los ratones de Meowtel.)
     let sprint = false;
-    if (move && obs.mouse) {
-      // v5: esprintamos SIEMPRE que el sprint nos acerque (antes no a distancia 3, "porque no
-      // llega y gasta stamina"). Los gatos reales que más atrapan esprintan en cadena; en el
-      // simulador, contra los ratones v4 y v4.1, el gato sumó ~5 puntos netos por partido.
-      // (Probamos "esprintar solo si al ratón le queda recorrido": fue peor. Ver README.)
-      sprint = shouldSprint(here, move, target, obs.you.stamina, target === mouseTile);
+    const stamina = obs.you.stamina;
+    const reserve = RESERVE_SPRINTS * learned.sprintCost;
+    if (move && shouldSprint(here, move, target, stamina, target === mouseTile)) {
+      const left = stamina - learned.sprintCost; // stamina después de esprintar
+      if (obs.mouse) {
+        sprint = g.dist(here, mouseTile) <= POUNCE_DISTANCE || left >= reserve;
+      } else {
+        sprint = g.dist(here, target) >= TRAVEL_SPRINT_DISTANCE && left >= Math.max(reserve, TRAVEL_KEEP * maxStamina);
+      }
     }
     sprintedLast = sprint;
 
-    // Mirar: hacia el ratón si lo vemos; si no, hacia la zona más sospechosa.
+    // Mirar: acechando, al queso; si no, hacia la zona más sospechosa.
     const after = move ? g.idx(g.xOf(here) + DX[move], g.yOf(here) + DY[move]) : here;
-    const look = bestLook(after, move || obs.you.facing);
+    const look = watch !== null && !move && watch !== here ? dirTo(here, watch) : bestLook(after, move || obs.you.facing);
 
     const note = `${why}${target !== null ? ` (${g.xOf(target)},${g.yOf(target)})` : ''}` +
-      ` | sprint cuesta ${learned.sprintCost}, veo ${learned.vision.toFixed(1)}, huelo ${learned.smellRadius}, olor -${learned.scentDecay.toFixed(3)}/t`;
+      ` | túnel ${Math.round(100 * tunnelRate())}%, sprint ${learned.sprintCost}, veo ${learned.vision.toFixed(1)}, huelo ${learned.smellRadius}`;
     return { move: move || 'STAY', sprint, look, debug: note, debugTiles: debugTiles(target) };
   };
 }

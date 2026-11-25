@@ -84,7 +84,27 @@ De 36 casas reales (72 logs, 23/11):
 
 | v4.1 | 24/11 | ratón con caminos seguros (Dijkstra: rodea al gato) en vez de mirar un paso; desde el agujero, túnel si no hay salida segura | 20–1–14 en 35 partidos. Ratón 16.6 vs 13.1 (nos atrapan 3.2). Gato 12.5 vs 12.4 (atrapamos 2.5). Ya no se congela. Tiempos reales: partida ≤ 2128 ms |
 
-| v5 | 25/11 | ratón con **mapa del gato** (en vez de adivinar una casilla por la campana) y un poco más arriesgado (`CHEESE_DANGER` 3); gato que **esprinta siempre que lo acerca** y no se pasa de largo en el sprint pegado | |
+| v5 | 25/11 | ratón con **mapa del gato** (en vez de adivinar una casilla por la campana) y un poco más arriesgado (`CHEESE_DANGER` 3); gato que **esprinta siempre que lo acerca** y no se pasa de largo en el sprint pegado | 19–0–8 en 27 partidos. Ratón 19.9 vs 13.1 (nos atrapan 3.0). Gato 14.4 vs 12.0 (atrapamos 2.6; 0 contra los 4 ratones de Meowtel). Tiempos reales: ratón ≤ 3639 ms (¡73% del límite!) |
+
+| v5.1 | 25/11 | gato: túneles con tiempo de viaje real y tasa de túnel aprendida por ratón; **acecho** junto al queso más probable; **stamina dosificada** (reserva de 2 sprints para el remate). Ratón sin cambios | |
+
+### v5 en partidas reales y la v5.1: el gato (25/11)
+
+Desde acá **el simulador ya no decide**: con el gato se equivocó (prometía +5 a +6 netos y en
+los logs reales el gato atrapó igual que antes). Solo lo usamos para ver errores y tiempos.
+
+Lo que dicen los logs (436 logs reales, ratones rivales):
+
+- **Túneles:** todos los agujeros se conectan. 1154 viajes: tardan ≈ 1.8 + 0.24 × distancia
+  turnos (10 casillas ≈ 4, 30 ≈ 9). La velocidad es fija dentro de cada casa.
+- El 33% de las veces que un ratón entra a un agujero, se va por túnel (casi siempre el primer
+  turno). El destino es casi al azar. Los ratones que nos ganan usan muchos túneles (Bruno 15 por
+  partido, Lucas 10).
+- **Al salir, el 76% va al queso más cercano a su agujero** (9% al segundo).
+- **Stamina:** el 81% de las capturas usa 1–2 sprints en los últimos 3 turnos. Con 2+ sprints
+  disponibles al empezar la persecución, el gato atrapa el 38–41%; con menos, el 24–25%. Nuestro
+  gato de la v5 no tenía stamina en el 36% de los turnos en que veía al ratón.
+- **Emboscadas exitosas:** 131 de 212 con el gato del lado del queso contrario al agujero.
 
 ### v4.1 en partidas reales y la v5 (25/11)
 
