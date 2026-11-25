@@ -10,6 +10,8 @@ Las reglas oficiales están en [RULES.md](RULES.md).
 | `bot.js` | **El bot que se sube a meow.tel.** Un solo archivo, sin imports. |
 | `bots/random.js` | Rival que se mueve al azar. |
 | `bots/greedy.js` | Rival "codicioso": la estrategia más obvia. Sirve de referencia, parecido a Timothy. |
+| `bots/statue.js`, `bots/camper.js` | Gatos que se quedan quietos / esperan en la puerta (el bug del ratón congelado). |
+| `bots/ambusher.js` | Gato emboscador: quieto a 4 pasos del queso, sprints en cadena (como Agustin, Bruno, APaggiHitta). |
 | `sim/run.js` | Punto de entrada del simulador (línea de comandos). |
 | `sim/engine.js` | Motor: aplica las reglas turno a turno. Acá están los números ocultos inventados. |
 | `sim/maps.js` | Genera casas al azar (cottage, mansion, ranch, pantry). |
@@ -50,7 +52,7 @@ De 36 casas reales (72 logs, 23/11):
 - **El servidor es ~200 veces más lento que una compu normal.** La v1 calculaba todas las
   distancias en `createBot` (~2 ms local) y en mansion y ranch el servidor cortaba con
   `init failed: timeout`: el bot se quedaba quieto los 400 turnos. Por eso el simulador
-  multiplica los tiempos por `SERVER_SLOWDOWN = 200` y el bot anota su tiempo real en el debug.
+  multiplica los tiempos por `SERVER_SLOWDOWN` (hoy 50, ver abajo) y el bot anota su tiempo real en el debug.
 - Cada tipo de casa tiene siempre el mismo tamaño, agujeros y mesas; el plano cambia:
 
   | Tipo | Tamaño | Agujeros | Mesas |
@@ -80,7 +82,47 @@ De 36 casas reales (72 logs, 23/11):
 
 | v4 | 24/11 | ratón que entiende el peso del queso: mide su velocidad con queso, calcula la huida con ella, cuenta el sprint del gato (ve su stamina), prefiere quesos cerca de un agujero y suelta el queso gratis (estando pesado) si el gato está cerca | |
 
-| v4.1 | 24/11 | ratón con caminos seguros (Dijkstra: rodea al gato) en vez de mirar un paso; desde el agujero, túnel si no hay salida segura | |
+| v4.1 | 24/11 | ratón con caminos seguros (Dijkstra: rodea al gato) en vez de mirar un paso; desde el agujero, túnel si no hay salida segura | 20–1–14 en 35 partidos. Ratón 16.6 vs 13.1 (nos atrapan 3.2). Gato 12.5 vs 12.4 (atrapamos 2.5). Ya no se congela. Tiempos reales: partida ≤ 2128 ms |
+
+| v5 | 25/11 | ratón con **mapa del gato** (en vez de adivinar una casilla por la campana) y un poco más arriesgado (`CHEESE_DANGER` 3); gato que **esprinta siempre que lo acerca** y no se pasa de largo en el sprint pegado | |
+
+### v4.1 en partidas reales y la v5 (25/11)
+
+**Por qué atrapan a nuestro ratón (109 capturas reales de la v4.1):** en todas veía al gato ese
+turno, pero ya a 2–3 casillas; 70 con sprint. La causa principal: el estimado por la campana se
+equivocaba **5 casillas en promedio** (13+ en 1 de cada 10). Ejemplo: el gato de APaggiHitta
+quieto en 6,10 junto a un queso, nuestro ratón lo "estimaba" en 11,5 y caminaba hacia él (3 veces
+en el mismo partido).
+
+**Qué hacen los gatos que más atrapan** (Agustin, Bruno, APaggiHitta, 5–8 capturas por partido):
+pasan 30–45% del tiempo quietos a ~4 del queso, con la stamina alta, y esprintan en cadena.
+Nuestro gato: 3% quieto, 2.5 capturas.
+
+**Simulador más realista:** la campana real se oye a 9–14 casillas (no 5–12) y es más imprecisa
+(`bellNoise` 0.45: así el estimado del ratón se equivoca lo mismo que en los logs). Nuevo rival
+`bots/ambusher.js`. Comprobamos que la visión del ratón del simulador coincide 100% con la real y la
+del gato ~96%.
+
+**Lo que probamos** (contra los gatos v4.1, emboscador, greedy y campero; 120 partidos cada uno):
+
+| Idea | Resultado | ¿Se queda? |
+|---|---|---|
+| ratón: mapa de dónde puede estar el gato | neto +1.1 vs gato v4.1, +0.5 vs emboscador, menos capturas | sí |
+| ratón: `CHEESE_DANGER` 4 → 3 (arriesgarse un poco) | +0.8 / +1.3 / +0.5 / +1.5 sobre v4.1 | sí |
+| ratón: huir antes (`FLEE_DISTANCE` 4) | +3 vs gato v4.1 pero −5 vs emboscador y campero | no |
+| ratón: contar los sprints en cadena al elegir agujero | peor en los 3 rivales | no |
+| ratón: no ir por quesos sin escape seguro | mucho peor: demasiado miedoso | no |
+| gato: emboscada junto al queso | empate (dos veces) | no |
+| gato: esprintar siempre que acerque (antes no a distancia 3) | **+4 a +6 netos** vs ratones v4 y v4.1 | sí |
+| gato: sprint pegado solo si el objetivo es el ratón (de la "v5 externa") | empate, pero es un bug real | sí |
+
+Revisamos también una "v5 externa" hecha desde la v4: perdía contra la v4.1 (123–263). De ahí
+tomamos dos arreglos chicos (el del sprint y no romperse si no hay agujero alcanzable).
+
+**v5 contra v4.1: 389–192** (19 empates) en 600 partidos. Gato 19.5 vs 12.8 puntos por partido.
+
+Ojo con las pruebas en paralelo: el simulador corta al bot que se pasa de 5 s por partida, y con
+muchos procesos a la vez la compu va más lenta y los bots "se quedan sin tiempo". Máximo 4 a la vez.
 
 ### v4 en partidas reales y el bug del ratón congelado (v4.1)
 

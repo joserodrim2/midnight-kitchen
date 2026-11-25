@@ -36,9 +36,11 @@ function randomParams(rng) {
     tableSpot: randInt(rng, 1, 2), // bajo una mesa, el gato solo ve al ratón a esta distancia
     smellRadius: randInt(rng, 2, 4), // el gato huele casillas a esta distancia (Manhattan)
     scentLife: randInt(rng, 8, 30), // turnos que tarda el olor en desaparecer
-    bellRange: randInt(rng, 5, 12), // distancia a la que el ratón oye la campana
+    bellRange: randInt(rng, 9, 14), // (real, 25/11) distancia a la que el ratón oye la campana
     bellLoudFactor: 1.5, // al esprintar, la campana se oye más lejos
-    bellNoise: 0.15, // la distancia que oye el ratón tiene ±15% de error
+    // ±45% de error en la distancia que oye el ratón. Calibrado el 25/11: con este valor el
+    // estimado de nuestro ratón se equivoca lo mismo que en los logs reales (~5 casillas).
+    bellNoise: 0.45,
     staminaMax: randInt(rng, 20, 40), // (real)
     sprintCost: randInt(rng, 4, 8), // (real: vimos 4, 5, 7 y 8)
     staminaRegen: 1, // (real) stamina recuperada por turno sin esprintar
