@@ -76,7 +76,7 @@ const max = (arr) => (arr.length ? Math.max(...arr) : 0);
 
 console.log(`Partidos completos: ${won + drawn + lost} -> ${won} ganados, ${drawn} empates, ${lost} perdidos (¡mucho azar!)`);
 console.log('\nGATO');
-console.log(`  neto por partido ${avg(legs.cat, (l) => l.net)} | capturas ${avg(legs.cat, (l) => l.stats.catches)} | el ratón rival entrega ${avg(legs.cat, (l) => l.stats.delivered)}`);
+console.log(`  neto por partido ${avg(legs.cat, (l) => l.net)} | capturas ${avg(legs.cat, (l) => l.stats.catches)} | el ratón rival entrega ${avg(legs.cat, (l) => l.stats.delivered)} y suelta ${avg(legs.cat, (l) => l.stats.dropped)} (la presión del gato)`);
 console.log(`  persecuciones que terminan en captura: ${pct(cat.chaseCatches, cat.chases)} (${cat.chaseCatches} de ${cat.chases})`);
 console.log(`  viendo al ratón: esprinta ${pct(cat.sprint, cat.see)}, sin stamina ${pct(cat.noStamina, cat.see)}`);
 console.log('\nRATÓN');

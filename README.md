@@ -102,7 +102,18 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5.2 | 26/11 | gato: **sin acecho** (se queda la stamina dosificada y los túneles con tiempo real) | 17–0–11 en 28. Gato: persecución→captura 22% (v5: 15%), sin stamina 15% (v5: 35%). Ratón llegó a **4146 ms** de 5000 en mansion |
 
-| v5.3 | 26/11 | ratón **más rápido** (bucles con índice, sin for...of ni Math.hypot; mismas decisiones: 0 diferencias en 2400 turnos) y **seguro de tiempo**: desde 3 s mide el mapa del gato con menos casillas; desde 4.3 s se esconde sin pensar | |
+| v5.3 | 26/11 | ratón **más rápido** (bucles con índice, sin for...of ni Math.hypot; mismas decisiones: 0 diferencias en 2400 turnos) y **seguro de tiempo**: desde 3 s mide el mapa del gato con menos casillas; desde 4.3 s se esconde sin pensar | 26–1–23 en 50. Ratón +6.3 netos (el mejor), máx 3516 ms, nunca en pánico. Gato −2.2 netos |
+
+| v5.4 | 27/11 | **gato de la v5** (vuelta atrás) + ratón de la v5.3 | |
+
+### v5.1–v5.3: el gato empeoró, volvemos al de la v5 (27/11)
+
+Contra los mismos rivales, el gato de la v5 fue el mejor en las tres comparaciones (106 piernas):
+v5.1 −3.4, v5.2 −2.8, v5.3 −5.8 netos por partido. La diferencia está en los quesos que el ratón
+rival **suelta**: 4.5 por partido con el gato de la v5, 1.8 con la stamina dosificada. El gato de la
+v5 esprinta siempre hacia el ratón y esa presión lo obliga a soltar el queso para escapar.
+Nosotros mirábamos "capturas por persecución" (que sí mejoró, 15% → 22%), pero era la métrica
+equivocada: la presión gana más puntos que las capturas.
 
 ### v5.1 en partidas reales: el acecho falló (26/11)
 
