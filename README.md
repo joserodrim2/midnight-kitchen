@@ -80,6 +80,27 @@ De 36 casas reales (72 logs, 23/11):
 
 | v4 | 24/11 | ratón que entiende el peso del queso: mide su velocidad con queso, calcula la huida con ella, cuenta el sprint del gato (ve su stamina), prefiere quesos cerca de un agujero y suelta el queso gratis (estando pesado) si el gato está cerca | |
 
+| v4.1 | 24/11 | ratón con caminos seguros (Dijkstra: rodea al gato) en vez de mirar un paso; desde el agujero, túnel si no hay salida segura | |
+
+### v4 en partidas reales y el bug del ratón congelado (v4.1)
+
+Logs de la v4 (37 partidos): **19–1–17**, la primera versión con balance positivo. Nos atrapan
+2.9 veces por partido (antes 5.2). Pero en varias piernas el ratón **se quedó quieto cientos de
+turnos**: contra un gato quieto en su camino, todos los pasos útiles tenían castigo y quedarse
+ganaba (contra Bruno, 371 turnos adentro del agujero = ~24 puntos de impuesto regalados).
+
+Para reproducirlo escribimos `bots/statue.js` (gato que no se mueve) y `bots/camper.js` (espera
+a 3 pasos de la puerta). Arreglo: planear el camino completo con **Dijkstra** (BFS con costos:
+las casillas cerca del gato cuestan más), así el ratón rodea al gato y quedarse quieto nunca
+le gana a seguir la mejor ruta.
+
+| Ratón | vs estatua | vs campero | Piernas congeladas (de 60) |
+|---|---|---|---|
+| v4 | 19.4 pts | 14.8 pts | 43 / 30 |
+| v4.1 | 40.9 pts | 31.4 pts | 0 / 1 |
+
+v4.1 contra v4: 382–200 y 338–245 (dos tandas de 600 con semillas distintas).
+
 ### Ratón v4 (600 partidos contra v3.1, casas reales, semillas nuevas)
 
 Los dos tienen el mismo gato, así que la diferencia es el ratón. Neto = lo que saca el ratón

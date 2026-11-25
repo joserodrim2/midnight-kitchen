@@ -308,6 +308,7 @@ const CAMP_TURNS = 3; // turnos con el gato en la puerta antes de irnos por el t
 const CARRY_WEIGHT = 1.5; // al elegir queso, cada paso cargándolo cuenta como 1.5 pasos
 const DROP_DISTANCE = 3; // estando pesados, soltamos el queso si el gato está a esta distancia o menos
 const CAT_SPRINT_STAMINA = 4; // con al menos esta stamina suponemos que el gato puede esprintar
+const RISK_LIMIT = 25; // si el camino más seguro cuesta esto más que el corto, no hay camino seguro
 
 /** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
 function createMouse(setup, g) {
@@ -402,16 +403,18 @@ function createMouse(setup, g) {
   // "más cerca del gato" y el ratón se quedaba escondido.)
   function bestCheese(here, cheeseTiles, turn) {
     const fromHere = g.distancesFrom(here);
+    const safe = safeCosts(here, false); // costo de llegar a cada casilla rodeando al gato
     let best = null;
     let bestCost = Infinity;
     for (const c of cheeseTiles) {
       const toCheese = fromHere[c];
       if (toCheese === -1) continue;
       if (catDistance(c, turn) <= CHEESE_DANGER) continue; // el gato está al lado del queso
+      if (safe[c] - toCheese > RISK_LIMIT) continue; // no hay camino que no pase junto al gato
       const fromCheese = g.distancesFrom(c);
       const toHome = Math.min(...g.holeTiles.map((h) => (fromCheese[h] === -1 ? Infinity : fromCheese[h])));
       // La vuelta con queso es lenta y es cuando nos atrapan: pesa más.
-      const cost = toCheese + CARRY_WEIGHT * travelTime(toHome, true);
+      const cost = safe[c] + CARRY_WEIGHT * travelTime(toHome, true);
       if (cost < bestCost) {
         best = c;
         bestCost = cost;
@@ -420,33 +423,115 @@ function createMouse(setup, g) {
     return best;
   }
 
-  // Elige el movimiento: compara quedarse y los 4 vecinos. Cada opción tiene un costo:
-  // pasos que le faltan para llegar al objetivo + castigo si queda cerca del gato.
-  // `reach` = casillas que el gato avanza en un turno: 2 si puede esprintar.
-  function chooseMove(here, target, turn) {
-    const toTarget = g.distancesFrom(target);
+  // ---------------------------------------------------- caminos seguros (Dijkstra)
+  // v4.1: antes chooseMove miraba un solo paso adelante, con castigo si quedaba cerca
+  // del gato. Con un gato quieto en el camino, TODOS los pasos útiles tenían castigo y
+  // quedarse quieto ganaba: en partidas reales el ratón se congeló cientos de turnos.
+  // Ahora planeamos el camino completo con Dijkstra: como BFS, pero cada casilla tiene
+  // un costo (1 + extra si está cerca del gato), así el camino RODEA al gato.
+
+  // Costo de pisar cada casilla este turno. `reach` = casillas que el gato avanza en un
+  // turno (2 si puede esprintar).
+  const tileCost = new Float64Array(g.N);
+  function updateTileCosts(turn) {
     const reach = cat && cat.canSprint ? 2 : 1;
+    for (let t = 0; t < g.N; t++) {
+      const danger = g.holeAt[t] !== -1 ? Infinity : catDistance(t, turn); // en un agujero no nos toca
+      tileCost[t] = 1 + (danger <= reach ? 50 : danger === reach + 1 ? 6 : danger === reach + 2 ? 1.5 : 0);
+    }
+  }
+
+  // Cola de prioridad (montículo binario): guarda casillas con un costo y siempre saca la
+  // más barata. Es lo que hace a Dijkstra eficiente.
+  const heapTile = new Int32Array(g.N * 5);
+  const heapCost = new Float64Array(g.N * 5);
+  let heapSize = 0;
+  function heapPush(t, c) {
+    let i = heapSize++;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heapCost[parent] <= c) break;
+      heapTile[i] = heapTile[parent];
+      heapCost[i] = heapCost[parent];
+      i = parent;
+    }
+    heapTile[i] = t;
+    heapCost[i] = c;
+  }
+  function heapPop() {
+    const top = heapTile[0];
+    const t = heapTile[--heapSize];
+    const c = heapCost[heapSize];
+    let i = 0;
+    while (true) {
+      let child = 2 * i + 1;
+      if (child >= heapSize) break;
+      if (child + 1 < heapSize && heapCost[child + 1] < heapCost[child]) child++;
+      if (heapCost[child] >= c) break;
+      heapTile[i] = heapTile[child];
+      heapCost[i] = heapCost[child];
+      i = child;
+    }
+    heapTile[i] = t;
+    heapCost[i] = c;
+    return top;
+  }
+
+  // Dijkstra desde `source`.
+  //   toGo = false: costo de ir DESDE source a cada casilla.
+  //   toGo = true:  costo de ir desde cada casilla HASTA source (para elegir el paso).
+  // En los dos casos se paga el costo de cada casilla que se pisa (no la de partida).
+  function safeCosts(source, toGo) {
+    const cost = new Float64Array(g.N).fill(Infinity);
+    cost[source] = 0;
+    heapSize = 0;
+    heapPush(source, 0);
+    while (heapSize > 0) {
+      const c = heapCost[0];
+      const u = heapPop();
+      if (c > cost[u]) continue; // ya lo habíamos sacado más barato
+      for (let k = u * 4; k < u * 4 + 4; k++) {
+        const v = g.flatNeighbors[k];
+        if (v === -1) continue;
+        const next = c + (toGo ? tileCost[u] : tileCost[v]);
+        if (next < cost[v]) {
+          cost[v] = next;
+          heapPush(v, next);
+        }
+      }
+    }
+    return cost;
+  }
+
+  // Elige el movimiento: el costo de cada opción es pisar esa casilla + lo que falta
+  // por el camino seguro. Quedarse también "pisa" la casilla actual sin avanzar, así
+  // que nunca le gana a seguir la mejor ruta: el ratón ya no se congela.
+  function chooseMove(here, target) {
+    const toGo = safeCosts(target, true);
     let bestMove = 'STAY';
-    let bestCost = Infinity;
-    for (const [move, t] of [['STAY', here], ...g.neighbors[here]]) {
-      let cost = toTarget[t] === -1 ? 999 : toTarget[t];
-      const inHole = g.holeAt[t] !== -1; // dentro de un agujero el gato no nos toca
-      const danger = inHole ? Infinity : catDistance(t, turn);
-      if (danger <= reach) cost += 100; // el gato llega este turno: casi seguro nos atrapa
-      else if (danger === reach + 1) cost += 8;
-      else if (danger === reach + 2) cost += 2;
-      if (move === 'STAY' && t !== target) cost += 0.5; // a igual costo, mejor avanzar
+    let bestCost = tileCost[here] + toGo[here];
+    for (const [move, t] of g.neighbors[here]) {
+      const cost = tileCost[t] + toGo[t];
       if (cost < bestCost) {
         bestMove = move;
         bestCost = cost;
       }
     }
-    return bestMove;
+    return { move: bestMove, toGo };
   }
 
-  // Tiles de debug: el camino elegido y, en rojo intenso (peso 1), dónde creemos que está el gato.
-  function debugTiles(here, target) {
-    const tiles = g.pathTiles(here, target);
+  // Tiles de debug: el camino seguro elegido y, en rojo intenso (peso 1), dónde creemos
+  // que está el gato.
+  function debugTiles(here, toGo) {
+    const tiles = [];
+    let t = here;
+    for (let step = 0; step < 30 && toGo[t] > 0; step++) {
+      let next = -1;
+      for (const [, n] of g.neighbors[t]) if (next === -1 || tileCost[n] + toGo[n] < tileCost[next] + toGo[next]) next = n;
+      if (next === -1 || toGo[next] === Infinity) break;
+      t = next;
+      tiles.push([g.xOf(t), g.yOf(t), 0.6]);
+    }
     if (cat) tiles.push([g.xOf(cat.tile), g.yOf(cat.tile), 1]);
     return tiles;
   }
@@ -478,6 +563,7 @@ function createMouse(setup, g) {
       carryTurns++;
       if (me.heavy) heavyTurns++;
     }
+    updateTileCosts(turn);
 
     // 2. ¿Soltamos el queso? Solo cuando es gratis: estamos pesados este turno (no
     //    podíamos movernos igual) y el gato está cerca. El turno siguiente ya huimos livianos.
@@ -490,17 +576,28 @@ function createMouse(setup, g) {
       }
     }
 
+    const cheeseTiles = obs.cheese.map(([x, y]) => g.idx(x, y));
+
     // 3. Dentro de un agujero: ¿salimos, esperamos o nos vamos por el túnel?
+    //    Salimos si hay un queso con camino seguro. Si no (gato en la puerta, o todos los
+    //    caminos pasan junto a él), esperamos; y si sigue así CAMP_TURNS turnos, nos vamos
+    //    por el túnel al agujero con la puerta más lejos del gato. (v4.1: antes solo
+    //    mirábamos la puerta; un gato sentado a 4 pasos nos dejaba adentro 371 turnos.)
+    let plan = null;
     if (me.inHole !== null) {
       const doorDanger = catDistance(g.entranceTiles[me.inHole], turn);
-      if (doorDanger <= FLEE_DISTANCE) {
+      plan = doorDanger <= FLEE_DISTANCE ? null : bestCheese(here, cheeseTiles, turn);
+      if (plan === null) {
         campedTurns++;
-        const other = safestHole(here, turn, false, me.inHole).hole;
-        if (campedTurns >= CAMP_TURNS && other !== -1 && catDistance(g.entranceTiles[other], turn) > doorDanger + 3) {
+        let other = -1;
+        g.entranceTiles.forEach((door, n) => {
+          if (n !== me.inHole && (other === -1 || catDistance(door, turn) > catDistance(g.entranceTiles[other], turn))) other = n;
+        });
+        if (campedTurns >= CAMP_TURNS && other !== -1 && catDistance(g.entranceTiles[other], turn) > doorDanger + 2) {
           campedTurns = 0;
-          return { move: 'STAY', tunnel: other, debug: `gato en la puerta: túnel al agujero ${other}. ${catNote}` };
+          return { move: 'STAY', tunnel: other, debug: `no puedo salir seguro: túnel al agujero ${other}. ${catNote}` };
         }
-        return { move: 'STAY', debug: `gato en la puerta (${doorDanger} pasos), espero. ${catNote}` };
+        return { move: 'STAY', debug: `no puedo salir seguro (puerta a ${doorDanger} del gato), espero. ${catNote}` };
       }
       campedTurns = 0;
     }
@@ -508,12 +605,15 @@ function createMouse(setup, g) {
     // 4. Elegir el objetivo.
     let target;
     let why;
-    if (me.carrying || catDistance(here, turn) <= FLEE_DISTANCE) {
+    if (plan !== null) {
+      target = plan;
+      why = 'salgo al queso';
+    } else if (me.carrying || catDistance(here, turn) <= FLEE_DISTANCE) {
       const { hole } = safestHole(here, turn, me.carrying);
       target = g.holeTiles[hole];
       why = me.carrying ? `llevo el queso al agujero ${hole}` : `¡huyo al agujero ${hole}!`;
     } else {
-      target = bestCheese(here, obs.cheese.map(([x, y]) => g.idx(x, y)), turn);
+      target = bestCheese(here, cheeseTiles, turn);
       why = 'voy al queso';
       if (target === null) {
         // Ningún queso es seguro: esperamos en el agujero más seguro.
@@ -525,11 +625,12 @@ function createMouse(setup, g) {
     // Ya estamos escondidos y el objetivo es escondernos: esperar.
     if (target === here) return { move: 'STAY', debug: `${why}. ${catNote}` };
 
-    // 5. Movernos con cuidado.
+    // 5. Movernos por el camino seguro.
+    const { move, toGo } = chooseMove(here, target);
     return {
-      move: chooseMove(here, target, turn),
+      move,
       debug: `${why} en ${g.xOf(target)},${g.yOf(target)}. ${catNote}`,
-      debugTiles: debugTiles(here, target),
+      debugTiles: debugTiles(here, toGo),
     };
   };
 }
