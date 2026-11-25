@@ -86,7 +86,29 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5 | 25/11 | ratón con **mapa del gato** (en vez de adivinar una casilla por la campana) y un poco más arriesgado (`CHEESE_DANGER` 3); gato que **esprinta siempre que lo acerca** y no se pasa de largo en el sprint pegado | 19–0–8 en 27 partidos. Ratón 19.9 vs 13.1 (nos atrapan 3.0). Gato 14.4 vs 12.0 (atrapamos 2.6; 0 contra los 4 ratones de Meowtel). Tiempos reales: ratón ≤ 3639 ms (¡73% del límite!) |
 
-| v5.1 | 25/11 | gato: túneles con tiempo de viaje real y tasa de túnel aprendida por ratón; **acecho** junto al queso más probable; **stamina dosificada** (reserva de 2 sprints para el remate). Ratón sin cambios | |
+| v5.1 | 25/11 | gato: túneles con tiempo de viaje real y tasa de túnel aprendida por ratón; **acecho** junto al queso más probable; **stamina dosificada** (reserva de 2 sprints para el remate). Ratón sin cambios | 13–2–13 en 28 partidos. Gato 14.6 vs 15.8: atrapa más (3.3) pero el ratón rival entrega más (5.3 vs 3.9). Ver abajo |
+
+| v5.2 | 26/11 | gato: **sin acecho** (se queda la stamina dosificada y los túneles con tiempo real) | |
+
+### v5.1 en partidas reales: el acecho falló (26/11)
+
+Contra los mismos 27 rivales, el gato de la v5.1 rindió **3.4 puntos netos menos** por partido
+que el de la v5: atrapó más (+0.5) pero el ratón rival entregó mucho más (+1.4 quesos).
+
+- El 57% de los quesos que agarraron los rivales fue mientras nuestro gato acechaba (28% del tiempo).
+- En el 69% de esos casos agarraron **otro** queso: los ratones buenos ven al gato y cambian de plan.
+- Aun con el queso vigilado, entregaron el 68% (atrapamos el 20%).
+- Los ratones que se escondían (Timothy, Guido, NDaniel) dejaron de hacerlo.
+
+Errores nuestros al diseñarlo: el "76% va al queso más cercano a su agujero" se midió cuando
+nadie vigilaba ese queso, y el "lado contrario" salió de contar solo emboscadas exitosas, sin
+compararlas con las que fallaron.
+
+Lo que sí funcionó: la **stamina dosificada**. Viendo al ratón sin stamina: 35% → 19%.
+Persecuciones que terminan en captura: 15% → 20%.
+
+Ojo: **nuestro ratón, sin cambiar una línea, perdió 4.5 netos por partido** contra los mismos
+gatos (Agustin pasó de 7 a 13 capturas). Los rivales están mejorando sus bots.
 
 ### v5 en partidas reales y la v5.1: el gato (25/11)
 

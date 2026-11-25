@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v5.1.
+// Midnight Kitchen: bot de joserodrim2. Versión v5.2.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -795,13 +795,8 @@ const TUNNEL_PER_TILE = 0.24;
 // partida: durante la partida lo ajustamos a lo que hace ESTE ratón (ver learnTunnels).
 const TUNNEL_PRIOR = 0.33;
 const TUNNEL_PRIOR_WEIGHT = 6; // cuántas observaciones "vale" el dato de los logs
-// Acecho: al salir de un agujero, el 76% de los ratones va al queso más cercano a ese
-// agujero. Si no tenemos pistas frescas, lo esperamos ahí: a AMBUSH_DISTANCE pasos del
-// queso, del lado contrario a su agujero (en 212 emboscadas reales que terminaron en
-// captura, 131 fueron de ese lado), quietos, mirando el queso y recuperando stamina.
-const HUNT_TURNS = 6; // con una pista de hace menos turnos que esto, cazamos; si no, acechamos
-const AMBUSH_DISTANCE = 4;
-const AMBUSH_STICKY = 1.5; // cambiamos de queso solo si el otro es esto más probable
+// (v5.1 también acechaba junto al queso más probable. En los logs reales fue peor: los
+// ratones agarraban OTRO queso el 69% de las veces y entregaban más. v5.2 lo sacó; ver README.)
 // Stamina: el 81% de las capturas reales usó 1 o 2 sprints en los últimos 3 turnos, y el
 // gato atrapa el 38–41% de las persecuciones si empieza con 2 o más sprints disponibles
 // (24% si no). Por eso guardamos RESERVE_SPRINTS para el remate.
@@ -828,7 +823,6 @@ function createCat(setup, g) {
   let sprintedLast = false;
   // ¿El ratón lleva queso? Lo sabemos por los eventos (y cuando lo vemos).
   let mouseCarrying = false;
-  let lastClue = 0; // v5.1: turno de la última pista buena del ratón
   let maxStamina = 0; // v5.1: la stamina con la que empezamos (la máxima)
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
@@ -1079,80 +1073,6 @@ function createCat(setup, g) {
     return best;
   }
 
-  // v5.1: ACECHO. ¿A qué queso va a ir el ratón? Cada parte del mapa de sospecha "vota" por
-  // un queso, con su probabilidad como peso:
-  //   - en el piso: por el queso más cercano a esa casilla;
-  //   - en un agujero: por el queso más cercano a ese agujero (en los logs, el 76% de las
-  //     veces el ratón sale y va a ese queso);
-  //   - viajando por un túnel: por el queso más cercano al agujero de destino.
-  // Vigilamos el queso con más votos.
-  let guarded = -1; // queso que estamos vigilando (para no cambiar a cada rato)
-  let guardSpot = -1; // dónde nos sentamos a vigilarlo (no lo cambiamos mientras sea el mismo queso)
-  function ambushSpot(here, cheeseTiles) {
-    const dists = cheeseTiles.map((c) => g.distancesFrom(c));
-    const nearestCheese = (t) => {
-      let best = -1;
-      for (let k = 0; k < cheeseTiles.length; k++) {
-        const d = dists[k][t];
-        if (d !== -1 && (best === -1 || d < dists[best][t])) best = k;
-      }
-      return best;
-    };
-    const votes = new Float64Array(cheeseTiles.length);
-    for (let t = 0; t < N; t++) {
-      if (belief[t] === 0) continue;
-      const k = nearestCheese(t);
-      if (k !== -1) votes[k] += belief[t];
-    }
-    for (let b = 0; b < holeCount; b++) {
-      let mass = 0;
-      for (let slot = 0; slot < RING; slot++) mass += transit[slot * holeCount + b];
-      const k = mass > 0 ? nearestCheese(g.holeTiles[b]) : -1;
-      if (k !== -1) votes[k] += mass;
-    }
-    let pick = 0;
-    for (let k = 1; k < votes.length; k++) if (votes[k] > votes[pick]) pick = k;
-    const old = cheeseTiles.indexOf(guarded);
-    if (old !== -1 && votes[old] * AMBUSH_STICKY >= votes[pick]) pick = old;
-    const cheese = cheeseTiles[pick];
-    const sameCheese = cheese === guarded;
-    guarded = cheese;
-    const fromCheese = dists[pick];
-    if (sameCheese && guardSpot !== -1 && fromCheese[guardSpot] === AMBUSH_DISTANCE) return { spot: guardSpot, cheese };
-
-    // Dónde sentarnos: a AMBUSH_DISTANCE del queso y NO del lado de la puerta por donde
-    // llega el ratón (si nos ve venir, no viene). Entre esas casillas, la más cercana a esa
-    // puerta: cuando agarre el queso y vuelva, le cortamos el paso.
-    let door = -1;
-    g.holeTiles.forEach((h, n) => {
-      if (fromCheese[h] !== -1 && (door === -1 || fromCheese[h] < fromCheese[g.holeTiles[door]])) door = n;
-    });
-    const fromDoor = door === -1 ? null : g.distancesFrom(g.entranceTiles[door]);
-    const cheeseToDoor = fromDoor ? fromDoor[cheese] : 0;
-    const fromCat = g.distancesFrom(here);
-    let spot = cheese;
-    let bestScore = Infinity;
-    for (const t of g.catTiles) {
-      if (fromCheese[t] !== AMBUSH_DISTANCE || fromCat[t] === -1) continue;
-      if (fromDoor && fromDoor[t] < cheeseToDoor) continue; // del lado de la puerta: nos vería
-      const score = (fromDoor ? fromDoor[t] : 0) + fromCat[t] * 0.01;
-      if (score < bestScore) {
-        spot = t;
-        bestScore = score;
-      }
-    }
-    guardSpot = spot;
-    return { spot, cheese };
-  }
-
-  // Dirección para mirar desde `from` hacia la casilla `t` (el eje con más diferencia).
-  function dirTo(from, t) {
-    const dx = g.xOf(t) - g.xOf(from);
-    const dy = g.yOf(t) - g.yOf(from);
-    if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'E' : 'W';
-    return dy > 0 ? 'S' : 'N';
-  }
-
   // ¿Conviene esprintar hacia `move`? Hace falta stamina y que las dos casillas del
   // sprint sean caminables.
   //   - Ratón pegado (distancia 1): sí. El sprint pasa por su casilla y la siguiente,
@@ -1237,22 +1157,11 @@ function createCat(setup, g) {
     diffuse(goalDist);
     observe(obs, here);
 
-    // v5.1: ¿cuándo tuvimos la última pista buena? (verlo, que agarre o suelte queso, un rastro fresco)
-    if (obs.mouse || obs.events.some((e) => e.type === 'pickup' || e.type === 'dropped') ||
-      obs.scent.some(([, , s]) => s >= SCENT_TRUST)) lastClue = obs.turn;
-
     let target;
     let why;
-    let watch = null; // en el acecho, el queso que miramos
     const mouseTile = obs.mouse ? g.idx(obs.mouse.x, obs.mouse.y) : null;
     if (obs.mouse) {
       ({ target, why } = chaseTarget(here, mouseTile));
-    } else if (!mouseCarrying && obs.cheese.length && obs.turn - lastClue > HUNT_TURNS) {
-      // v5.1: sin pistas frescas y sin queso en la boca del ratón: lo acechamos en su queso.
-      const ambush = ambushSpot(here, obs.cheese.map(([x, y]) => g.idx(x, y)));
-      target = ambush.spot;
-      watch = ambush.cheese;
-      why = `acecho el queso ${g.xOf(watch)},${g.yOf(watch)}`;
     } else {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
@@ -1278,9 +1187,9 @@ function createCat(setup, g) {
     }
     sprintedLast = sprint;
 
-    // Mirar: acechando, al queso; si no, hacia la zona más sospechosa.
+    // Mirar: hacia la zona más sospechosa.
     const after = move ? g.idx(g.xOf(here) + DX[move], g.yOf(here) + DY[move]) : here;
-    const look = watch !== null && !move && watch !== here ? dirTo(here, watch) : bestLook(after, move || obs.you.facing);
+    const look = bestLook(after, move || obs.you.facing);
 
     const note = `${why}${target !== null ? ` (${g.xOf(target)},${g.yOf(target)})` : ''}` +
       ` | túnel ${Math.round(100 * tunnelRate())}%, sprint ${learned.sprintCost}, veo ${learned.vision.toFixed(1)}, huelo ${learned.smellRadius}`;
