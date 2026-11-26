@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v5.4.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -849,6 +849,11 @@ const SCENT_TRUST = 0.3; // usamos el rastro de olor solo si su intensidad es al
 const OUTSIDE_TRAIL = 0.05; // lo que queda de la sospecha lejos de un rastro fresco
 const HOLE_WEIGHT = 0.5; // ir a esperar a la puerta de un agujero vale la mitad
 const DRIFT = 0.5; // parte de la sospecha que fluye hacia la meta del ratón (queso o agujero)
+// v6: un gato que esprinta suena más fuerte y se oye desde más lejos. En los logs reales, si
+// nuestro gato esprintaba a 8–13 casillas, el ratón corría a su agujero el 46% de las veces
+// (34% si caminábamos). Así que de lejos nos acercamos caminando (en silencio) y esprintamos
+// en cadena desde STALK_DISTANCE, como los gatos que más atrapan (empiezan a 7–8).
+const STALK_DISTANCE = 7;
 
 const DIR_LIST = ['N', 'E', 'S', 'W'];
 const TURN_RIGHT = { N: 'E', E: 'S', S: 'W', W: 'N' };
@@ -1165,7 +1170,7 @@ function createCat(setup, g) {
       // llega y gasta stamina"). Los gatos reales que más atrapan esprintan en cadena; en el
       // simulador, contra los ratones v4 y v4.1, el gato sumó ~5 puntos netos por partido.
       // (Probamos "esprintar solo si al ratón le queda recorrido": fue peor. Ver README.)
-      sprint = shouldSprint(here, move, target, obs.you.stamina, target === mouseTile);
+      sprint = g.dist(here, mouseTile) <= STALK_DISTANCE && shouldSprint(here, move, target, obs.you.stamina, target === mouseTile);
     }
     sprintedLast = sprint;
 

@@ -104,7 +104,31 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5.3 | 26/11 | ratón **más rápido** (bucles con índice, sin for...of ni Math.hypot; mismas decisiones: 0 diferencias en 2400 turnos) y **seguro de tiempo**: desde 3 s mide el mapa del gato con menos casillas; desde 4.3 s se esconde sin pensar | 26–1–23 en 50. Ratón +6.3 netos (el mejor), máx 3516 ms, nunca en pánico. Gato −2.2 netos |
 
-| v5.4 | 27/11 | **gato de la v5** (vuelta atrás) + ratón de la v5.3 | |
+| v5.4 | 27/11 | **gato de la v5** (vuelta atrás) + ratón de la v5.3 | 27–1–20 en 48. Con el MISMO código que antes, gato −4.6 y ratón −2.9 netos: los rivales mejoran |
+
+| v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta) | |
+
+### Los 7 rivales fuertes (28/11)
+
+Ganamos a veces y perdemos mucho otras: depende del rival. Contra la mayoría ganamos; contra
+Lucas, Bruno, Imanol y Agustin (los bots de Meowtel), APaggiHitta, Julianabonet15 y GianGrav
+perdemos 14–52 puntos por partido.
+
+- **Sus gatos** nos atrapan 5.7–9 veces por pierna (el resto 2.5). Esprintan 3+ veces seguidas
+  el doble que el resto. Los vemos venir (66–91%) y nos atrapan huyendo.
+- **Sus ratones**: los atrapamos 0–1.3 veces (al resto 3.6). Huyen apenas nos ven y llegan a
+  casa el 48–78% de las persecuciones. Usan más túneles (8–12 por pierna).
+- Si nuestro gato esprinta a 8–13 casillas, el ratón corre a su agujero el 46% de las veces
+  (34% si caminamos): la campana fuerte nos delata. → v6.
+
+Probamos también en el ratón (rama `ideas-raton-v6`): contar los sprints en cadena al elegir
+agujero, soltar el queso antes si sin queso llegamos, y alarma por la campana fuerte. Contra el
+emboscador (que esprinta en cadena) ninguna ayudó; soltar antes restó ~5 puntos (perdía el queso
+y lo atrapaban igual). No entraron.
+
+**Ojo al comparar versiones:** con el mismo código, el gato sacó 4.6 netos menos por partido el
+27/11 que el 24/11 contra los mismos rivales. Los rivales mejoran día a día: no comparar
+versiones de días distintos.
 
 ### v5.1–v5.3: el gato empeoró, volvemos al de la v5 (27/11)
 
