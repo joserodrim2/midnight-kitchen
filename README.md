@@ -106,7 +106,29 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5.4 | 27/11 | **gato de la v5** (vuelta atrás) + ratón de la v5.3 | 27–1–20 en 48. Con el MISMO código que antes, gato −4.6 y ratón −2.9 netos: los rivales mejoran |
 
-| v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta); ratón **carnada**: si el gato viene a su puerta, se va enseguida por el túnel a otra puerta lejos del gato y con queso cerca | |
+| v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta); ratón **carnada**: si el gato viene a su puerta, se va enseguida por el túnel a otra puerta lejos del gato y con queso cerca | 28–0–14 en 42. Ratón **+10.3** netos (el mejor), tras entrar perseguidos sale por otra puerta 173 de 184 veces. Gato silencioso: peor (sueltan 1.9 quesos vs 3.2) |
+
+| v6.1 | 29/11 | ratón que **esquiva de cerca** como los de Meowtel (calcula a qué casillas llega el gato este turno y se mueve a una segura) y se compromete con un agujero al huir; vuelve el gato que esprinta desde lejos | |
+
+### Cómo juegan los bots de Meowtel (29/11)
+
+Con 24 piernas de cada uno (Agustin, Bruno, Imanol, Lucas) contra 775 del resto:
+
+- **Gatos** (atrapan 6.1–7.2 por pierna; el resto 2.7). Estilos distintos: Agustin vigía
+  (quieto 46% girando, stamina alta), Bruno agresivo (esprinta 29% viendo al ratón, espera en la
+  puerta 72%), Lucas rastreador (anda más cerca del ratón, esprinta hasta sin verlo). Todos
+  empiezan a esprintar a ~5 casillas.
+- **Ratones** (los atrapan 0.1–0.2 por pierna; al resto 3.5). Tras entrar perseguidos se van por
+  túnel 88–99% (la carnada), y nunca esperan con el gato en la puerta.
+- **El secreto: esquivan de cerca.** Con el gato a 1–2 casillas: 0% de capturas en 5800 casos.
+  Se corren de costado o se quedan quietos (con el gato en diagonal no llega). **Nosotros: 12%**,
+  porque huíamos alejándonos en línea recta (69%), justo donde llega el sprint de 2.
+
+v6.1 en el simulador, con el gato a 1–2: atrapado 11–15% → 1–2%. Neto del ratón: contra un gato
+cazador +6.4 y +9.1 (capturas 5 → 1.1 por pierna); contra el emboscador +1.5 y −1.0; contra
+greedy −1.8 y −2.8 (esquivar cuesta turnos). Primero se quedaba dando vueltas en un cuadrado de
+2x2 con el gato pegado: cambiaba de agujero destino a cada turno. Se arregló comprometiéndose con
+el agujero (`FLEE_STICKY`).
 
 ### La carnada (idea de Jose, 28/11)
 
