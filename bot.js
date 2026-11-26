@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.1 (ratón carnada + esquive).
+// Midnight Kitchen: bot de joserodrim2. Versión v6.2 (ratón carnada + esquive + sin persecución eterna).
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -337,6 +337,12 @@ const RISK_LIMIT = 25; // si el camino más seguro cuesta esto más que el corto
 // el túnel a otra puerta lejos de él, con un queso cerca. En los logs reales, después de
 // entrar perseguidos por un gato fuerte: salir por OTRA puerta -> entregamos el 37% de las
 // veces (el gato quedó a ~23 casillas); salir por la MISMA -> entregamos el 1%.
+// v6.2: persecución eterna. En los logs de la v6.1 el gato de Lucas estuvo pegado a nuestro
+// ratón 358 de 400 turnos: el esquive evitaba la captura, pero el camino "seguro" de Dijkstra
+// rodeaba al gato y el ratón daba vueltas sin llegar nunca a casa (0 entregas). Si el gato lleva
+// STUCK_TURNS turnos seguidos a 2 o menos, vamos por el camino MÁS CORTO al agujero más cercano,
+// esquivando solo lo que el gato alcanza este turno.
+const STUCK_TURNS = 6;
 const FLEE_STICKY = 2; // v6.1: cambiamos de agujero destino solo si otro da 2+ turnos más de ventaja
 const BAIT_DOOR = 6; // el gato a esto o menos de nuestra puerta: nos vamos por el túnel
 const BAIT_MARGIN = 6; // la otra puerta tiene que quedar al menos a esto del gato al llegar
@@ -364,7 +370,9 @@ function createMouse(setup, g, clock) {
   let catKnown = false; // ¿tenemos alguna idea de dónde está?
   let catHeard = 0; // turno de la última vez que lo vimos u oímos
   let catUpdated = 0; // turno de la última vez que actualizamos el mapa
-  let catSeen = null; // la última vez que lo VIMOS: { tile, turn }
+  let catSeen = null; // la última vez que lo VIMOS: { tile, turn, stamina }
+  let catSprintCost = CAT_SPRINT_STAMINA; // v6.2: lo aprendemos al verlo esprintar (antes: siempre 4)
+  let stuckTurns = 0; // v6.2: turnos seguidos con el gato a 2 o menos
   let canSprint = true; // ¿le alcanza la stamina para esprintar? (si no lo vemos, suponemos que sí)
   let catMode = -1; // la casilla más probable (para el debug)
   const catDist = new Float64Array(g.N).fill(Infinity); // "distancia al gato" de cada casilla
@@ -422,7 +430,13 @@ function createMouse(setup, g, clock) {
     }
     if (obs.cat) {
       catOnlyAt(g.idx(obs.cat.x, obs.cat.y));
-      catSeen = { tile: g.idx(obs.cat.x, obs.cat.y), turn };
+      const tile = g.idx(obs.cat.x, obs.cat.y);
+      // v6.2: costo del sprint: si lo vimos el turno anterior y avanzó 2 casillas, lo que
+      // perdió de stamina es lo que cuesta esprintar. Si no le alcanza, no puede esprintar.
+      if (catSeen && catSeen.turn === turn - 1 && g.dist(catSeen.tile, tile) === 2 && catSeen.stamina > obs.cat.stamina) {
+        catSprintCost = catSeen.stamina - obs.cat.stamina;
+      }
+      catSeen = { tile, turn, stamina: obs.cat.stamina };
       catHeard = turn;
       catUpdated = turn;
       canSprint = obs.cat.stamina >= CAT_SPRINT_STAMINA;
@@ -642,7 +656,7 @@ function createMouse(setup, g, clock) {
     reachStamp++;
     const c = g.idx(cat.x, cat.y);
     catReach[c] = reachStamp; // se queda
-    const canSprint = cat.stamina >= CAT_SPRINT_STAMINA;
+    const canSprint = cat.stamina >= catSprintCost; // v6.2: con el costo aprendido
     for (const d of DIRS) {
       const x1 = cat.x + DX[d];
       const y1 = cat.y + DY[d];
@@ -673,6 +687,27 @@ function createMouse(setup, g, clock) {
       }
     }
     return best === null ? move : best;
+  }
+
+  // v6.2: el paso que más nos acerca al objetivo (BFS, sin castigos) entre los que el gato no
+  // alcanza este turno. A igual distancia, el que nos deja más lejos del gato. null si no hay.
+  function shortestSafeMove(here, target, cat) {
+    markCatReach(cat);
+    const toTarget = g.distancesFrom(target);
+    let best = null;
+    let bestDist = Infinity;
+    let bestFar = -1;
+    const options = [['STAY', here]].concat(g.neighbors[here]);
+    for (const [m, t] of options) {
+      if (catReach[t] === reachStamp || toTarget[t] === -1) continue;
+      const far = Math.abs(g.xOf(t) - cat.x) + Math.abs(g.yOf(t) - cat.y);
+      if (toTarget[t] < bestDist || (toTarget[t] === bestDist && far > bestFar)) {
+        best = m;
+        bestDist = toTarget[t];
+        bestFar = far;
+      }
+    }
+    return best;
   }
 
   // El mejor queso: el que suma menos pasos (ir al queso + llevarlo al agujero más
@@ -916,6 +951,17 @@ function createMouse(setup, g, clock) {
 
     // 5. Movernos por el camino seguro.
     const { move, toGo } = chooseMove(here, target);
+    // v6.2: ¿el gato está pegado hace rato? Entonces camino más corto + esquive.
+    const glued = obs.cat && me.inHole === null && Math.abs(obs.cat.x - me.x) + Math.abs(obs.cat.y - me.y) <= 2;
+    stuckTurns = glued ? stuckTurns + 1 : 0;
+    if (stuckTurns >= STUCK_TURNS && !(me.carrying && me.heavy)) {
+      // Al agujero MÁS CERCANO: con el gato pegado, lo que importa es meterse en algún lado.
+      const home = g.nearest(here, g.holeTiles);
+      const short = shortestSafeMove(here, home === null ? target : home, obs.cat);
+      if (short !== null) {
+        return { move: short, debug: `gato pegado hace ${stuckTurns}t: voy derecho (${short}). ${why}. ${catNote}`, debugTiles: debugTiles(here, toGo) };
+      }
+    }
     // v6.1: esquive de cerca (lo que hacen los ratones de Meowtel: 0% de capturas en 5800
     // situaciones con el gato a 1–2 casillas; nosotros, 12%).
     if (obs.cat && !(me.carrying && me.heavy)) {

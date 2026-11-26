@@ -108,7 +108,18 @@ De 36 casas reales (72 logs, 23/11):
 
 | v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta); ratón **carnada**: si el gato viene a su puerta, se va enseguida por el túnel a otra puerta lejos del gato y con queso cerca | 28–0–14 en 42. Ratón **+10.3** netos (el mejor), tras entrar perseguidos sale por otra puerta 173 de 184 veces. Gato silencioso: peor (sueltan 1.9 quesos vs 3.2) |
 
-| v6.1 | 29/11 | ratón que **esquiva de cerca** como los de Meowtel (calcula a qué casillas llega el gato este turno y se mueve a una segura) y se compromete con un agujero al huir; vuelve el gato que esprinta desde lejos | |
+| v6.1 | 29/11 | ratón que **esquiva de cerca** como los de Meowtel (calcula a qué casillas llega el gato este turno y se mueve a una segura) y se compromete con un agujero al huir; vuelve el gato que esprinta desde lejos | 15–0–6 en 21. Ratón +10.9 y atrapado 0.95 por pierna (v6: 3.4); con el gato a 1–2, atrapado 0.9%. Gato +2.0. Perdemos con los fuertes por el gato (0 capturas a los de Meowtel) y por la "persecución eterna" |
+
+| v6.2 | 30/11 | ratón: si el gato está pegado 6+ turnos, va por el camino más corto al agujero más cercano (con esquive); aprende el costo real del sprint del gato | |
+
+### La persecución eterna (30/11)
+
+En la v6.1 el gato de Lucas estuvo pegado a nuestro ratón 358 de 400 turnos (distancia mediana
+1): el esquive evitaba la captura, pero Dijkstra castiga las casillas junto al gato y el camino
+"seguro" lo rodeaba, así que el ratón daba vueltas sin llegar a casa (0–3 puntos en el partido).
+v6.2: tras 6 turnos con el gato a 2 o menos, camino más corto al agujero MÁS CERCANO, esquivando
+solo lo que el gato alcanza este turno. Ir al agujero "más seguro" (que puede estar lejos) no
+servía: neto 12.2 contra 14.1 de la v6.1. Al más cercano: 16.6 y 17.8 (v6.1: 14.1 y 16.4).
 
 ### Cómo juegan los bots de Meowtel (29/11)
 
