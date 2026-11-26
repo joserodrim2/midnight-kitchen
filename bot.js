@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.
+// Midnight Kitchen: bot de joserodrim2. Versión v6 (gato silencioso + ratón carnada).
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -333,6 +333,15 @@ const CARRY_WEIGHT = 1.5; // al elegir queso, cada paso cargándolo cuenta como 
 const DROP_DISTANCE = 3; // estando pesados, soltamos el queso si el gato está a esta distancia o menos
 const CAT_SPRINT_STAMINA = 4; // con al menos esta stamina suponemos que el gato puede esprintar
 const RISK_LIMIT = 25; // si el camino más seguro cuesta esto más que el corto, no hay camino seguro
+// v6: CARNADA (idea de Jose). Si el gato viene a la puerta de nuestro agujero, nos vamos por
+// el túnel a otra puerta lejos de él, con un queso cerca. En los logs reales, después de
+// entrar perseguidos por un gato fuerte: salir por OTRA puerta -> entregamos el 37% de las
+// veces (el gato quedó a ~23 casillas); salir por la MISMA -> entregamos el 1%.
+const BAIT_DOOR = 6; // el gato a esto o menos de nuestra puerta: nos vamos por el túnel
+const BAIT_MARGIN = 6; // la otra puerta tiene que quedar al menos a esto del gato al llegar
+// Viaje por túnel (medido en 1154 viajes reales): turnos ≈ 1.8 + 0.24 × distancia.
+const TUNNEL_BASE = 1.8;
+const TUNNEL_PER_TILE = 0.24;
 
 /** @param {Setup} setup @param {ReturnType<typeof makeGrid>} g */
 function createMouse(setup, g, clock) {
@@ -588,6 +597,30 @@ function createMouse(setup, g, clock) {
     return { hole: best, advantage: bestAdvantage };
   }
 
+  // v6: ¿a qué agujero nos conviene ir por el túnel? Al que, cuando lleguemos, tenga la
+  // puerta más lejos del gato (el gato pudo acercarse 1 casilla por turno de viaje) y un
+  // queso cerca de esa puerta. -1 si ninguno queda al menos a BAIT_MARGIN del gato.
+  function bestTunnel(from, cheeseTiles) {
+    let best = -1;
+    let bestScore = -Infinity;
+    g.holeTiles.forEach((hole, n) => {
+      if (n === from) return;
+      const a = g.holeTiles[from];
+      const trip = Math.round(TUNNEL_BASE + TUNNEL_PER_TILE * (Math.abs(g.xOf(a) - g.xOf(hole)) + Math.abs(g.yOf(a) - g.yOf(hole))));
+      const far = Math.min(catDistance(g.entranceTiles[n]), 30) - trip;
+      if (far < BAIT_MARGIN) return;
+      const fromHole = g.distancesFrom(hole);
+      let cheese = 15; // sin quesos: como si el más cercano estuviera lejos
+      for (const c of cheeseTiles) if (fromHole[c] !== -1 && fromHole[c] < cheese) cheese = fromHole[c];
+      const score = far - 0.5 * cheese;
+      if (score > bestScore) {
+        best = n;
+        bestScore = score;
+      }
+    });
+    return best;
+  }
+
   // El mejor queso: el que suma menos pasos (ir al queso + llevarlo al agujero más
   // cercano), entre los que no tienen al gato cerca.
   // (Antes pedíamos llegar al queso antes que el gato. Era demasiado estricto: el gato
@@ -777,6 +810,14 @@ function createMouse(setup, g, clock) {
     let plan = null;
     if (me.inHole !== null) {
       const doorDanger = catDistance(g.entranceTiles[me.inHole]);
+      // v6: carnada. El gato vino a nuestra puerta: no esperamos, nos vamos ya por el túnel.
+      if (doorDanger <= BAIT_DOOR) {
+        const other = bestTunnel(me.inHole, cheeseTiles);
+        if (other !== -1) {
+          campedTurns = 0;
+          return { move: 'STAY', tunnel: other, debug: `carnada: gato a ${doorDanger} de mi puerta, túnel al agujero ${other}. ${catNote}` };
+        }
+      }
       plan = doorDanger <= FLEE_DISTANCE ? null : bestCheese(here, cheeseTiles, turn);
       if (plan === null) {
         campedTurns++;

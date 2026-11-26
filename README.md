@@ -106,7 +106,26 @@ De 36 casas reales (72 logs, 23/11):
 
 | v5.4 | 27/11 | **gato de la v5** (vuelta atrás) + ratón de la v5.3 | 27–1–20 en 48. Con el MISMO código que antes, gato −4.6 y ratón −2.9 netos: los rivales mejoran |
 
-| v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta) | |
+| v6 | 28/11 | gato que **se acerca en silencio**: no esprinta a más de 7 casillas del ratón (el sprint suena fuerte y lo espanta); ratón **carnada**: si el gato viene a su puerta, se va enseguida por el túnel a otra puerta lejos del gato y con queso cerca | |
+
+### La carnada (idea de Jose, 28/11)
+
+En los logs reales, después de entrar a un agujero perseguidos por un gato fuerte:
+
+| Salimos por… | Veces | Gato a… | Entregamos | Nos atrapan |
+|---|---|---|---|---|
+| otra puerta (túnel) | 134 | 22.7 casillas | 37% | 23% |
+| la misma puerta | 171 | 5.2 casillas | **1%** | 18% |
+
+El ratón esperaba 3 turnos y solo tomaba el túnel si "no había salida segura". Ahora, si el gato
+está a 6 o menos de su puerta, se va enseguida por el túnel al agujero con la puerta más lejos del
+gato (descontando el viaje: 1.8 + 0.24 × distancia turnos) y con un queso cerca.
+
+Simulador, neto del ratón (dos tandas de semillas): contra nuestro gato cazador 2.6 → 7.7 y
+3.7 → 7.7; contra el campero 28.8 → 32.7 y 31.5 → 35.3; contra el emboscador 30.0 → 29.2 y
+27.5 → 28.8. Reforzar la preferencia por quesos cerca de agujeros (`CARRY_WEIGHT` 2.5) no sumó.
+
+Lección: medir también las DECISIONES (por qué puerta salimos), no solo los resultados.
 
 ### Los 7 rivales fuertes (28/11)
 
