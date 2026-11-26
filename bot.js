@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.2 (ratón carnada + esquive + sin persecución eterna).
+// Midnight Kitchen: bot de joserodrim2. Versión v6.3.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -343,6 +343,13 @@ const RISK_LIMIT = 25; // si el camino más seguro cuesta esto más que el corto
 // STUCK_TURNS turnos seguidos a 2 o menos, vamos por el camino MÁS CORTO al agujero más cercano,
 // esquivando solo lo que el gato alcanza este turno.
 const STUCK_TURNS = 6;
+// v6.3: el gato que nos planta (Lucas, Imanol) se pone entre nosotros y el agujero más
+// cercano, porque sabe que vamos siempre a ese. Idea de Jose: hacer lo que no espera. Con el
+// gato pegado buscamos el agujero más cercano por un camino que NO pase por donde llega el
+// gato: si el más cercano está detrás de él, vamos al segundo (o al tercero).
+const MAX_STILL = 2; // con el gato pegado, como mucho 2 turnos seguidos quietos
+// (v6.3 probó soltar el queso apenas se ve al gato cerca: menos capturas, pero muchas menos
+// entregas; en el simulador restó 2–7 puntos. Igual que en la v6. No va.)
 const FLEE_STICKY = 2; // v6.1: cambiamos de agujero destino solo si otro da 2+ turnos más de ventaja
 const BAIT_DOOR = 6; // el gato a esto o menos de nuestra puerta: nos vamos por el túnel
 const BAIT_MARGIN = 6; // la otra puerta tiene que quedar al menos a esto del gato al llegar
@@ -373,6 +380,9 @@ function createMouse(setup, g, clock) {
   let catSeen = null; // la última vez que lo VIMOS: { tile, turn, stamina }
   let catSprintCost = CAT_SPRINT_STAMINA; // v6.2: lo aprendemos al verlo esprintar (antes: siempre 4)
   let stuckTurns = 0; // v6.2: turnos seguidos con el gato a 2 o menos
+  let stillTurns = 0; // v6.3: turnos seguidos quietos con el gato pegado
+  let catStillTurns = 0; // v6.3: turnos seguidos que vemos al gato en la misma casilla
+  const recent = []; // v6.3: nuestras últimas 8 casillas (para ver si damos vueltas)
   let canSprint = true; // ¿le alcanza la stamina para esprintar? (si no lo vemos, suponemos que sí)
   let catMode = -1; // la casilla más probable (para el debug)
   const catDist = new Float64Array(g.N).fill(Infinity); // "distancia al gato" de cada casilla
@@ -436,6 +446,7 @@ function createMouse(setup, g, clock) {
       if (catSeen && catSeen.turn === turn - 1 && g.dist(catSeen.tile, tile) === 2 && catSeen.stamina > obs.cat.stamina) {
         catSprintCost = catSeen.stamina - obs.cat.stamina;
       }
+      catStillTurns = catSeen && catSeen.turn === turn - 1 && catSeen.tile === tile ? catStillTurns + 1 : 0;
       catSeen = { tile, turn, stamina: obs.cat.stamina };
       catHeard = turn;
       catUpdated = turn;
@@ -710,6 +721,38 @@ function createMouse(setup, g, clock) {
     return best;
   }
 
+  // v6.3: primer paso hacia el agujero más cercano por un camino que evita las casillas que el
+  // gato alcanza este turno (BFS que no las pisa). Así, si el gato tapa el agujero más
+  // cercano, el camino nos lleva a otro. Devuelve { move, hole } o null si no hay camino.
+  const escFrom = new Int32Array(g.N); // por qué vecino llegamos a cada casilla
+  const escSeen = new Int32Array(g.N);
+  const escQueue = new Int32Array(g.N);
+  let escStamp = 0;
+  function escapeStep(here, cat) {
+    markCatReach(cat);
+    escStamp++;
+    escSeen[here] = escStamp;
+    escFrom[here] = -1;
+    let tail = 0;
+    escQueue[tail++] = here;
+    for (let head = 0; head < tail; head++) {
+      const t = escQueue[head];
+      if (g.holeAt[t] !== -1 && t !== here) {
+        let step = t; // volvemos hacia atrás hasta el primer paso
+        while (escFrom[step] !== here) step = escFrom[step];
+        for (const [m, n] of g.neighbors[here]) if (n === step) return { move: m, hole: g.holeAt[t] };
+      }
+      for (let k = t * 4; k < t * 4 + 4; k++) {
+        const j = g.flatNeighbors[k];
+        if (j === -1 || escSeen[j] === escStamp || catReach[j] === reachStamp) continue;
+        escSeen[j] = escStamp;
+        escFrom[j] = t;
+        escQueue[tail++] = j;
+      }
+    }
+    return null;
+  }
+
   // El mejor queso: el que suma menos pasos (ir al queso + llevarlo al agujero más
   // cercano), entre los que no tienen al gato cerca.
   // (Antes pedíamos llegar al queso antes que el gato. Era demasiado estricto: el gato
@@ -954,11 +997,36 @@ function createMouse(setup, g, clock) {
     // v6.2: ¿el gato está pegado hace rato? Entonces camino más corto + esquive.
     const glued = obs.cat && me.inHole === null && Math.abs(obs.cat.x - me.x) + Math.abs(obs.cat.y - me.y) <= 2;
     stuckTurns = glued ? stuckTurns + 1 : 0;
+    if (stuckTurns < STUCK_TURNS) stillTurns = 0;
+    recent.push(here);
+    if (recent.length > 8) recent.shift();
+    // v6.3: ¿empate trampa? El gato pegado y quieto, nosotros quietos, o dando vueltas por
+    // las mismas 4 casillas. Solo ahí rodeamos: en una persecución normal, como la v6.2.
+    const looping = recent.length === 8 && new Set(recent).size <= 4;
+    const standoff = stuckTurns >= STUCK_TURNS && (catStillTurns >= 2 || stillTurns >= MAX_STILL || looping);
     if (stuckTurns >= STUCK_TURNS && !(me.carrying && me.heavy)) {
-      // Al agujero MÁS CERCANO: con el gato pegado, lo que importa es meterse en algún lado.
+      // v6.3: el agujero más cercano por un camino que esquiva al gato (puede ser el segundo).
+      const esc = standoff ? escapeStep(here, obs.cat) : null;
+      if (esc !== null) {
+        stillTurns = 0;
+        return { move: esc.move, debug: `gato pegado hace ${stuckTurns}t: rodeo al agujero ${esc.hole} (${esc.move}). ${catNote}`, debugTiles: debugTiles(here, toGo) };
+      }
+      // Sin camino libre: al más cercano esquivando, pero sin quedarnos quietos de más.
       const home = g.nearest(here, g.holeTiles);
-      const short = shortestSafeMove(here, home === null ? target : home, obs.cat);
+      let short = shortestSafeMove(here, home === null ? target : home, obs.cat);
+      if (short === 'STAY' && standoff && stillTurns >= MAX_STILL) {
+        // Cualquier paso seguro, el que más nos aleje del gato (markCatReach ya está hecho).
+        let far = -1;
+        for (const [m, t] of g.neighbors[here]) {
+          const d = Math.abs(g.xOf(t) - obs.cat.x) + Math.abs(g.yOf(t) - obs.cat.y);
+          if (catReach[t] !== reachStamp && d > far) {
+            short = m;
+            far = d;
+          }
+        }
+      }
       if (short !== null) {
+        stillTurns = short === 'STAY' ? stillTurns + 1 : 0;
         return { move: short, debug: `gato pegado hace ${stuckTurns}t: voy derecho (${short}). ${why}. ${catNote}`, debugTiles: debugTiles(here, toGo) };
       }
     }
@@ -1000,6 +1068,16 @@ const SCENT_TRUST = 0.3; // usamos el rastro de olor solo si su intensidad es al
 const OUTSIDE_TRAIL = 0.05; // lo que queda de la sospecha lejos de un rastro fresco
 const HOLE_WEIGHT = 0.5; // ir a esperar a la puerta de un agujero vale la mitad
 const DRIFT = 0.5; // parte de la sospecha que fluye hacia la meta del ratón (queso o agujero)
+// v6.3: PLANTAR al ratón (lo que nos hicieron Lucas e Imanol). Si no podemos atraparlo (no
+// hay casilla de su camino a la que lleguemos antes), en vez de seguirlo por detrás nos
+// sentamos en su diagonal del lado de su agujero más cercano. Desde la diagonal llegamos a
+// las dos casillas que lo acercan a casa: un ratón cuidadoso no puede pasar y no entrega.
+const PIN_DISTANCE = 4; // plantamos si el ratón está a esto o menos
+// ...pero solo contra ratones que esquivan: contra los comunes, perseguir atrapa mucho más
+// (en el simulador, plantar siempre restó 5–9 puntos contra ellos). Lo aprendemos en el
+// partido: si pasamos DODGER_TURNS turnos a 2 o menos del ratón y no lo atrapamos nunca, es
+// un esquivador (los de Meowtel: 0% de capturas a 1–2 casillas).
+const DODGER_TURNS = 15;
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)
@@ -1022,6 +1100,8 @@ function createCat(setup, g) {
   let sprintedLast = false;
   // ¿El ratón lleva queso? Lo sabemos por los eventos (y cuando lo vemos).
   let mouseCarrying = false;
+  let closeTurns = 0; // v6.3: turnos con el ratón a 2 o menos
+  let catches = 0; // v6.3: capturas en esta pierna
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
   // ---------------------------------------------------------- aprender números
@@ -1220,6 +1300,27 @@ function createCat(setup, g) {
     return best;
   }
 
+  // v6.3: la diagonal del ratón más cercana a su agujero más cercano (null si no hay).
+  function pinSpot(mouseTile) {
+    const fromMouse = g.distancesFrom(mouseTile);
+    let hole = -1;
+    for (const h of g.holeTiles) if (fromMouse[h] !== -1 && (hole === -1 || fromMouse[h] < fromMouse[hole])) hole = h;
+    if (hole === -1) return null;
+    const fromHole = g.distancesFrom(hole);
+    const mx = g.xOf(mouseTile);
+    const my = g.yOf(mouseTile);
+    let best = null;
+    for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const x = mx + dx;
+      const y = my + dy;
+      if (x < 0 || y < 0 || x >= g.W || y >= g.H) continue;
+      const t = g.idx(x, y);
+      if (!g.catCanWalk(t) || fromHole[t] === -1) continue;
+      if (best === null || fromHole[t] < fromHole[best]) best = t;
+    }
+    return best;
+  }
+
   // ¿Conviene esprintar hacia `move`? Hace falta stamina y que las dos casillas del
   // sprint sean caminables.
   //   - Ratón pegado (distancia 1): sí. El sprint pasa por su casilla y la siguiente,
@@ -1291,6 +1392,7 @@ function createCat(setup, g) {
 
     // ¿Adónde quiere ir el ratón? Con queso, a un agujero; sin queso, al queso más cercano.
     for (const e of obs.events) {
+      if (e.type === 'caught') catches++; // v6.3: para saber si el ratón es un esquivador
       if (e.type === 'pickup') mouseCarrying = true;
       if (e.type === 'delivered' || e.type === 'caught' || e.type === 'dropped') mouseCarrying = false;
     }
@@ -1307,6 +1409,16 @@ function createCat(setup, g) {
     const mouseTile = obs.mouse ? g.idx(obs.mouse.x, obs.mouse.y) : null;
     if (obs.mouse) {
       ({ target, why } = chaseTarget(here, mouseTile));
+      // v6.3: no lo alcanzamos y no lleva queso (si lo lleva, pesa y no puede esquivar): plantarlo.
+      if (g.dist(here, mouseTile) <= 2) closeTurns++;
+      const dodger = closeTurns >= DODGER_TURNS && catches === 0;
+      if (dodger && why === 'lo persigo' && !obs.mouse.carrying && g.dist(here, mouseTile) <= PIN_DISTANCE) {
+        const spot = pinSpot(mouseTile);
+        if (spot !== null) {
+          target = spot;
+          why = 'lo planto';
+        }
+      }
     } else {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
@@ -1319,7 +1431,7 @@ function createCat(setup, g) {
       // llega y gasta stamina"). Los gatos reales que más atrapan esprintan en cadena; en el
       // simulador, contra los ratones v4 y v4.1, el gato sumó ~5 puntos netos por partido.
       // (Probamos "esprintar solo si al ratón le queda recorrido": fue peor. Ver README.)
-      sprint = shouldSprint(here, move, target, obs.you.stamina, target === mouseTile);
+      sprint = why !== 'lo planto' && shouldSprint(here, move, target, obs.you.stamina, target === mouseTile);
     }
     sprintedLast = sprint;
 
