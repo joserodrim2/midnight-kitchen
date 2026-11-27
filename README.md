@@ -116,6 +116,24 @@ De 36 casas reales (72 logs, 23/11):
 | v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | 35–2–13 en 50. Gato **+3.7** (el mejor), contra los fuertes −4.1 (antes −11.3) y le entregan la mitad (3.1 vs 6.1); los 22 ataques desde el plantado: 0 capturas. Ratón +9.1 (atrapado 1.52) con el MISMO código que la v6.3 (+15.1): tocaron más gatos fuertes (Agustin, Lucas y APaggi: 15 de 76 capturas). 69 de 76 capturas cargando queso, casi todas el turno en que estamos pesados con el gato al lado |
 | v6.5 | 26/11 | ratón **precavido**: si el gato ya nos atrapó en esta pierna y lo vemos a 4 o menos mientras llevamos queso, lo soltamos ya (pesados o no), como los ratones de Meowtel | 33–1–22 en 56 (primera ronda con las reglas nuevas: contra todos). Ratón +9.1; contra los fuertes **+4.8** (antes −0.8), atrapado 1.56 (antes 3.0); el precavido soltó 135 veces y se salvó 120. Gato **−5.4** con el mismo código (antes +3.7): los ratones rivales mejoraron (capturas por persecución 21% → 12%; 32 de 56 piernas tuvimos que plantar); el 71% de las entregas son sin que el gato vea al ratón en 12 turnos (búsqueda errada por ~11 casillas) |
 
+### ¿Dónde busca el gato? (27/11) — no entró nada
+
+En la v6.5 el 71% de las entregas rivales fue sin que el gato viera al ratón antes. Medimos en
+los logs qué queso levanta el ratón rival (8 turnos antes, sin verlo):
+
+| Predicción | Acierta |
+|---|---|
+| Nuestra búsqueda actual (sospecha / distancia al gato) | 22–31% (como al azar: 20–29%) |
+| El queso más lejos del gato y cerca de un agujero | **64–68%** |
+
+Pero **saber adónde va no alcanza**: los ratones eligen ese queso *porque* está lejos del gato.
+Si el gato va hacia allá, el ratón lo ve y cambia (lo mismo que hundió el acecho de la v5.1).
+Probamos 3 formas en el simulador y ninguna ayudó:
+ir directo al queso predicho (−3 a −7), hacer que la sospecha fluya hacia ese queso (−1 a −3),
+buscar menos pegado al gato (+0.9 / −2.0 / +0.2, ruido). Con las reglas nuevas una versión mala
+juega contra todos y cuesta Elo, así que el gato queda como en la v6.5.
+Lección: predecir a un rival que **reacciona** a nosotros no es lo mismo que poder explotarlo.
+
 ### El ratón precavido (26/11)
 
 Seguimos los 965 viajes con queso de la v6.3–v6.4 y 457 de los ratones de Meowtel:
