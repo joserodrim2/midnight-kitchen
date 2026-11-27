@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.3.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.4.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1078,6 +1078,12 @@ const PIN_DISTANCE = 4; // plantamos si el ratón está a esto o menos
 // partido: si pasamos DODGER_TURNS turnos a 2 o menos del ratón y no lo atrapamos nunca, es
 // un esquivador (los de Meowtel: 0% de capturas a 1–2 casillas).
 const DODGER_TURNS = 15;
+// v6.4: ...y si mientras lo plantamos el ratón queda JUSTO al lado, lo atacamos con sprint
+// (el sprint revisa su casilla y la siguiente). En los logs de la v6.3, dos ratones copiaban
+// cada paso del gato y quedaban al lado ~340 turnos: el gato, con stamina llena, nunca atacó.
+// Si falla, volvemos a plantar; esperamos STAB_EVERY turnos entre ataques (la stamina se
+// recupera mientras plantamos) y atacamos solo con stamina para 2 sprints.
+const STAB_EVERY = 3;
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)
@@ -1102,6 +1108,7 @@ function createCat(setup, g) {
   let mouseCarrying = false;
   let closeTurns = 0; // v6.3: turnos con el ratón a 2 o menos
   let catches = 0; // v6.3: capturas en esta pierna
+  let lastStab = -99; // v6.4: turno del último ataque desde el plantado
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
   // ---------------------------------------------------------- aprender números
@@ -1417,6 +1424,12 @@ function createCat(setup, g) {
         if (spot !== null) {
           target = spot;
           why = 'lo planto';
+        }
+        // v6.4: pegado a nosotros y con stamina de sobra: ¡ataque!
+        if (g.dist(here, mouseTile) === 1 && obs.you.stamina >= 2 * learned.sprintCost && obs.turn - lastStab >= STAB_EVERY) {
+          target = mouseTile;
+          why = 'lo planto y ataco';
+          lastStab = obs.turn;
         }
       }
     } else {

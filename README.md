@@ -112,7 +112,26 @@ De 36 casas reales (72 logs, 23/11):
 
 | v6.2 | 30/11 | ratón: si el gato está pegado 6+ turnos, va por el camino más corto al agujero más cercano (con esquive); aprende el costo real del sprint del gato | 36–2–12 en 50. Ratón +11.0 (68 de 71 capturas cargando queso). Gato −1.5. Empate trampa: Lucas, Imanol y JCesar nos plantaron (0–0 del ratón) |
 
-| v6.3 | 26/11 | ratón: en un empate trampa (gato quieto pegado, o dando vueltas) rodea al gato hacia otro agujero (idea de Jose: hacer lo que el gato no espera); gato: si el ratón rival resulta esquivador, lo planta en su diagonal | |
+| v6.3 | 26/11 | ratón: en un empate trampa (gato quieto pegado, o dando vueltas) rodea al gato hacia otro agujero (idea de Jose: hacer lo que el gato no espera); gato: si el ratón rival resulta esquivador, lo planta en su diagonal | **37–1–9 en 47 (la mejor).** Ratón **+15.1** (atrapado 0.85; contra los 7 fuertes +8.4, antes +1.2), cero partidos 0–0. Gato **+2.8**, capturas 26% de las persecuciones (antes 18%). Bug: 2 ratones copiaban cada paso del gato y quedaron al lado ~340 turnos sin que el gato atacara |
+| v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | |
+
+### v6.3 en los logs reales y la v6.4 (26/11)
+
+- **Ratón:** los momentos de "gato pegado" que duraban hasta el final (195 turnos de promedio en
+  la v6.2) desaparecieron. Quedó un detalle: contra un gato que pisa la casilla donde estábamos
+  (LELautaro, Timothy), a veces damos vueltas en un cuadrado de 2x2 cambiando de agujero cada
+  turno. Probé 4 arreglos (comprometerse con el agujero del rodeo, cambiar solo si otro está muy
+  cerca, no contar el sprint del gato en los pasos lejanos) repitiendo las 12 situaciones reales
+  con un gato "seguidor": la v6.3 llega al agujero en 9 de 12; los arreglos, en 5–8. **No entró
+  ninguno.** Lección: un arreglo que resuelve el caso que miramos puede romper otros; probar
+  siempre con todos los casos reales.
+- **Gato:** contra PorrettiAaron y rromero96 el gato plantó ~340 turnos con el ratón *al lado*
+  y la stamina llena: el ratón copiaba cada paso y el gato nunca llegaba a la diagonal. Igual
+  les quitó quesos (Porretti: 8 entregas en la v6.2, 1 en la v6.3). La v6.4 ataca con sprint
+  cuando el ratón está al lado. Repitiendo esas dos jugadas con un ratón que copia: la v6.3 no
+  atrapa en 60 turnos; la v6.4 atrapa en 3. Simulador: sin cambios fuera del ruido.
+- Herramientas nuevas (en el scratchpad): `replay.js` repite una jugada real y sigue con un
+  rival "guionado" (gato seguidor o ratón que copia).
 
 ### El empate trampa y el gato que planta (26/11)
 
