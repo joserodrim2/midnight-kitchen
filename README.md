@@ -113,7 +113,7 @@ De 36 casas reales (72 logs, 23/11):
 | v6.2 | 30/11 | ratón: si el gato está pegado 6+ turnos, va por el camino más corto al agujero más cercano (con esquive); aprende el costo real del sprint del gato | 36–2–12 en 50. Ratón +11.0 (68 de 71 capturas cargando queso). Gato −1.5. Empate trampa: Lucas, Imanol y JCesar nos plantaron (0–0 del ratón) |
 
 | v6.3 | 26/11 | ratón: en un empate trampa (gato quieto pegado, o dando vueltas) rodea al gato hacia otro agujero (idea de Jose: hacer lo que el gato no espera); gato: si el ratón rival resulta esquivador, lo planta en su diagonal | **37–1–9 en 47 (la mejor).** Ratón **+15.1** (atrapado 0.85; contra los 7 fuertes +8.4, antes +1.2), cero partidos 0–0. Gato **+2.8**, capturas 26% de las persecuciones (antes 18%). Bug: 2 ratones copiaban cada paso del gato y quedaron al lado ~340 turnos sin que el gato atacara |
-| v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | |
+| v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | 35–2–13 en 50. Gato **+3.7** (el mejor), contra los fuertes −4.1 (antes −11.3) y le entregan la mitad (3.1 vs 6.1); los 22 ataques desde el plantado: 0 capturas. Ratón +9.1 (atrapado 1.52) con el MISMO código que la v6.3 (+15.1): tocaron más gatos fuertes (Agustin, Lucas y APaggi: 15 de 76 capturas). 69 de 76 capturas cargando queso, casi todas el turno en que estamos pesados con el gato al lado |
 
 ### v6.3 en los logs reales y la v6.4 (26/11)
 
