@@ -115,6 +115,32 @@ De 36 casas reales (72 logs, 23/11):
 | v6.3 | 26/11 | ratón: en un empate trampa (gato quieto pegado, o dando vueltas) rodea al gato hacia otro agujero (idea de Jose: hacer lo que el gato no espera); gato: si el ratón rival resulta esquivador, lo planta en su diagonal | **37–1–9 en 47 (la mejor).** Ratón **+15.1** (atrapado 0.85; contra los 7 fuertes +8.4, antes +1.2), cero partidos 0–0. Gato **+2.8**, capturas 26% de las persecuciones (antes 18%). Bug: 2 ratones copiaban cada paso del gato y quedaron al lado ~340 turnos sin que el gato atacara |
 | v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | 35–2–13 en 50. Gato **+3.7** (el mejor), contra los fuertes −4.1 (antes −11.3) y le entregan la mitad (3.1 vs 6.1); los 22 ataques desde el plantado: 0 capturas. Ratón +9.1 (atrapado 1.52) con el MISMO código que la v6.3 (+15.1): tocaron más gatos fuertes (Agustin, Lucas y APaggi: 15 de 76 capturas). 69 de 76 capturas cargando queso, casi todas el turno en que estamos pesados con el gato al lado |
 | v6.5 | 26/11 | ratón **precavido**: si el gato ya nos atrapó en esta pierna y lo vemos a 4 o menos mientras llevamos queso, lo soltamos ya (pesados o no), como los ratones de Meowtel | 33–1–22 en 56 (primera ronda con las reglas nuevas: contra todos). Ratón +9.1; contra los fuertes **+4.8** (antes −0.8), atrapado 1.56 (antes 3.0); el precavido soltó 135 veces y se salvó 120. Gato **−5.4** con el mismo código (antes +3.7): los ratones rivales mejoraron (capturas por persecución 21% → 12%; 32 de 56 piernas tuvimos que plantar); el 71% de las entregas son sin que el gato vea al ratón en 12 turnos (búsqueda errada por ~11 casillas) |
+| v6.6 | 27/11 | gato: con el ratón a 2 casillas o menos va **directo** a él (antes "me adelanto": lo esperaba más adelante en su camino) | |
+
+### De cerca, directo al ratón (27/11)
+
+Medimos cada oportunidad de captura (ratón a 3 o menos) en los logs de la v6.3–v6.5:
+
+| Ratón | Distancia | "me adelanto" atrapa | "lo persigo" atrapa |
+|---|---|---|---|
+| con queso | 1 | 4% | **74%** |
+| con queso | 2 | 3% | **46%** |
+| sin queso | 1 | 1% | **17%** |
+| sin queso | 2 | 4% | **12%** |
+
+Con el ratón cargando queso a 3 o menos, Agustin lo atrapa el 68%, Lucas el 62%, nosotros el 28%.
+Ellos van directo con sprint. Nuestro "me adelanto" de cerca lo mandaba a una casilla que el ratón
+no pisa (esquiva o suelta el queso). Simulador: sin cambios (+0.1, +0.3, 0); el efecto está en
+situaciones que el simulador casi no produce.
+
+**Ratón, ideas medidas que no entraron:**
+- Precavido desde el principio (sin esperar la primera captura): en los logs de la v6.5 habría
+  evitado las 14 primeras capturas de gatos fuertes sin cortar entregas, pero en el simulador
+  restó 1.4–4.7 (soltamos queso contra gatos que no nos iban a atrapar).
+- Precavido desde el primer "susto" (gato visto a 2 o menos con queso): logs +0.9 por pierna
+  contra los fuertes, ~0 contra el resto; simulador −1.2 a −2.0. No es claro: no entró.
+- Escondite: el ratón pasa ~65 turnos por pierna escondido (~4 puntos de impuesto), 44 de ellos
+  viajando por túneles. Los túneles son nuestra forma de escapar: no los tocamos.
 
 ### ¿Dónde busca el gato? (27/11) — no entró nada
 

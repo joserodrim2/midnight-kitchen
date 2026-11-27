@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.5.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.6.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1104,6 +1104,12 @@ const DODGER_TURNS = 15;
 // Si falla, volvemos a plantar; esperamos STAB_EVERY turnos entre ataques (la stamina se
 // recupera mientras plantamos) y atacamos solo con stamina para 2 sprints.
 const STAB_EVERY = 3;
+// v6.6: DE CERCA, DIRECTO AL RATÓN. En los logs de la v6.3–v6.5, con el ratón a 1–2 casillas,
+// "me adelanto" (esperarlo más adelante en su camino) atrapó el 1–4% de las veces; ir directo
+// ("lo persigo"), el 12–17% sin queso y el 46–74% con queso. De cerca, el ratón no pisa la
+// casilla donde lo esperamos: esquiva o suelta el queso. Agustin y Lucas (Meowtel) atrapan
+// a nuestro ratón con queso el 55–68% de las veces así: sprint directo.
+const CHASE_DIRECT = 2;
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)
@@ -1291,6 +1297,7 @@ function createCat(setup, g) {
   // la primera casilla del camino a la que llegamos antes que él, o en el mismo turno
   // (si terminamos en la misma casilla, lo atrapamos). Vamos ahí.
   function chaseTarget(here, mouseTile) {
+    if (g.dist(here, mouseTile) <= CHASE_DIRECT) return { target: mouseTile, why: 'lo persigo' }; // v6.6
     const hole = predictHole(here, mouseTile);
     if (hole === -1) return { target: mouseTile, why: 'lo persigo' };
     const holeTile = g.holeTiles[hole];
