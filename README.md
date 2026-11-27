@@ -114,6 +114,25 @@ De 36 casas reales (72 logs, 23/11):
 
 | v6.3 | 26/11 | ratón: en un empate trampa (gato quieto pegado, o dando vueltas) rodea al gato hacia otro agujero (idea de Jose: hacer lo que el gato no espera); gato: si el ratón rival resulta esquivador, lo planta en su diagonal | **37–1–9 en 47 (la mejor).** Ratón **+15.1** (atrapado 0.85; contra los 7 fuertes +8.4, antes +1.2), cero partidos 0–0. Gato **+2.8**, capturas 26% de las persecuciones (antes 18%). Bug: 2 ratones copiaban cada paso del gato y quedaron al lado ~340 turnos sin que el gato atacara |
 | v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | 35–2–13 en 50. Gato **+3.7** (el mejor), contra los fuertes −4.1 (antes −11.3) y le entregan la mitad (3.1 vs 6.1); los 22 ataques desde el plantado: 0 capturas. Ratón +9.1 (atrapado 1.52) con el MISMO código que la v6.3 (+15.1): tocaron más gatos fuertes (Agustin, Lucas y APaggi: 15 de 76 capturas). 69 de 76 capturas cargando queso, casi todas el turno en que estamos pesados con el gato al lado |
+| v6.5 | 26/11 | ratón **precavido**: si el gato ya nos atrapó en esta pierna y lo vemos a 4 o menos mientras llevamos queso, lo soltamos ya (pesados o no), como los ratones de Meowtel | |
+
+### El ratón precavido (26/11)
+
+Seguimos los 965 viajes con queso de la v6.3–v6.4 y 457 de los ratones de Meowtel:
+
+- Contra los gatos fuertes nos atrapan en el **24%** de los viajes con queso (2.3 capturas por
+  partido, ~−7 puntos). A los de Meowtel, el **1%**.
+- En 38 de 39 de esas capturas **vimos al gato antes** (a ~3 casillas, ~4 turnos antes).
+- Nosotros soltábamos solo pesados y con el gato a 1–3. Los de Meowtel sueltan con el gato a
+  **2–5** (54 de 156 veces a 4–5), pesados o no, y escapan livianos.
+
+La regla es **adaptativa**, como el gato que planta: solo después de que este gato nos atrapó
+una vez. En los logs reales, de 25 capturas de gatos fuertes después de la primera, la regla
+habría soltado antes en 24 y cortado solo 2 de 40 entregas. En el simulador da −0.1 a −1.1
+(sus gatos casi no atrapan, así que soltar solo cuesta entregas): es la tercera vez que
+probamos soltar antes, pero la primera que es solo contra cazadores y con datos reales a favor.
+También probamos no ir por quesos con el cazador cerca: costaba entregas sin evitar
+capturas. No entró.
 
 ### v6.3 en los logs reales y la v6.4 (26/11)
 

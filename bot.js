@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.4.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.5.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -331,6 +331,17 @@ const FLEE_DISTANCE = 3; // si el gato puede estar a esta distancia o menos, hui
 const CAMP_TURNS = 3; // turnos con el gato en la puerta antes de irnos por el túnel
 const CARRY_WEIGHT = 1.5; // al elegir queso, cada paso cargándolo cuenta como 1.5 pasos
 const DROP_DISTANCE = 3; // estando pesados, soltamos el queso si el gato está a esta distancia o menos
+// v6.5: RATÓN PRECAVIDO contra gatos cazadores. Si el gato ya nos atrapó una vez en esta
+// pierna, hacemos lo que los ratones de Meowtel (a ellos los atrapan el 1% de los viajes con
+// queso; a nosotros, contra los gatos fuertes, el 24%): con queso, si VEMOS al gato a
+// CAUTIOUS_DROP o menos, lo soltamos ya, pesados o no, y huimos livianos (sin queso, con el
+// gato a 1–2, nos atrapan menos del 1%). Los de Meowtel sueltan con el gato a 2–5.
+// En los logs de la v6.3–v6.4, después de la 1ra captura: de 25 capturas de gatos fuertes,
+// la regla soltaba antes en 24 y cortaba solo 2 de 40 entregas. Contra gatos que no nos
+// atrapan nunca no cambia nada (en el simulador, soltar antes SIEMPRE restaba 2–7 puntos).
+// (Probamos también no ir por quesos con el cazador a 5 o menos: en el simulador costaba
+// entregas y no evitaba capturas. No va.)
+const CAUTIOUS_DROP = 4;
 const CAT_SPRINT_STAMINA = 4; // con al menos esta stamina suponemos que el gato puede esprintar
 const RISK_LIMIT = 25; // si el camino más seguro cuesta esto más que el corto, no hay camino seguro
 // v6: CARNADA (idea de Jose). Si el gato viene a la puerta de nuestro agujero, nos vamos por
@@ -383,6 +394,7 @@ function createMouse(setup, g, clock) {
   let stillTurns = 0; // v6.3: turnos seguidos quietos con el gato pegado
   let catStillTurns = 0; // v6.3: turnos seguidos que vemos al gato en la misma casilla
   const recent = []; // v6.3: nuestras últimas 8 casillas (para ver si damos vueltas)
+  let hunterCat = false; // v6.5: ¿este gato ya nos atrapó? Entonces somos precavidos
   let canSprint = true; // ¿le alcanza la stamina para esprintar? (si no lo vemos, suponemos que sí)
   let catMode = -1; // la casilla más probable (para el debug)
   const catDist = new Float64Array(g.N).fill(Infinity); // "distancia al gato" de cada casilla
@@ -436,6 +448,7 @@ function createMouse(setup, g, clock) {
       if (e.type === 'caught') {
         catOnlyAt(g.idx(e.x, e.y));
         catHeard = turn;
+        hunterCat = true; // v6.5
       }
     }
     if (obs.cat) {
@@ -929,6 +942,13 @@ function createMouse(setup, g, clock) {
       const near = catDistance(here);
       if (near <= DROP_DISTANCE) {
         return { move: 'STAY', drop: true, debug: `suelto el queso: gato a ${near} y estoy pesado. ${catNote}` };
+      }
+    }
+    // v6.5: contra un gato cazador que estamos VIENDO, soltamos antes (pesados o no).
+    if (me.carrying && me.inHole === null && hunterCat && catSeen !== null && catSeen.turn === turn) {
+      const near = catDistance(here);
+      if (near <= CAUTIOUS_DROP) {
+        return { move: 'STAY', drop: true, debug: `precavido: suelto el queso, el gato cazador está a ${near}. ${catNote}` };
       }
     }
 
