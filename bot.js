@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.6.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.7.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -947,7 +947,9 @@ function createMouse(setup, g, clock) {
     // v6.5: contra un gato cazador que estamos VIENDO, soltamos antes (pesados o no).
     if (me.carrying && me.inHole === null && hunterCat && catSeen !== null && catSeen.turn === turn) {
       const near = catDistance(here);
-      if (near <= CAUTIOUS_DROP) {
+      // v6.7: a 1 casilla, quedarnos a soltar es la captura segura (18 de 18 en los logs de la
+      // v6.5–v6.6): sin estar pesados, mejor esquivar con el queso.
+      if (near <= CAUTIOUS_DROP && near >= 2) {
         return { move: 'STAY', drop: true, debug: `precavido: suelto el queso, el gato cazador está a ${near}. ${catNote}` };
       }
     }
