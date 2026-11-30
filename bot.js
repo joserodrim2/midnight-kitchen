@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.9.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.9 (respaldo, sin punto de guardia).
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1131,7 +1131,7 @@ const GUARD_SLACK = 3;
 // llegamos a cortarlo: en los logs de la v6.6–v6.8 habríamos llegado en el 89% de las
 // levantadas (desde donde estaba el gato, 68%). Es lo que hacen Timothy y Jioyi (quietos el
 // 27–41% de los turnos; el nuestro, 6%), los gatos que menos entregas nos dejan.
-const LOST_TURNS = 8;
+const LOST_TURNS = 9999; // respaldo: sin punto de guardia
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)
