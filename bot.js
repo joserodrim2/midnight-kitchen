@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.7.
+// Midnight Kitchen: bot de joserodrim2. Versión v6.8.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1112,6 +1112,16 @@ const STAB_EVERY = 3;
 // casilla donde lo esperamos: esquiva o suelta el queso. Agustin y Lucas (Meowtel) atrapan
 // a nuestro ratón con queso el 55–68% de las veces así: sprint directo.
 const CHASE_DIRECT = 2;
+// v6.8: CORRO A SU PUERTA. Cuando el ratón levanta un queso, el juego nos avisa dónde (evento
+// `pickup` con x, y). En los logs de la v6.7 el ratón entregó en el agujero más cercano a ese
+// queso el 96% de las veces y tardó ~10 turnos (el queso pesa). Nuestro gato, buscando a
+// ciegas y caminando, llegaba a esa puerta a tiempo el 2–4% de las veces; esprintando
+// (con la stamina real) llegaría el 13–33%. Así que: si no lo vemos, vamos esprintando a la
+// puerta de ese agujero y nos quedamos ahí hasta GUARD_TURNS turnos. Si llegamos antes, el
+// ratón no puede entrar (la puerta es la única entrada); si llegamos tarde, igual quedamos
+// cerca de un ratón cargado, que es cuando más lo atrapamos (36–50%).
+const GUARD_TURNS = 30;
+const GUARD_SLOW = 1.3; // con queso el ratón tarda ~1.3 turnos por casilla (turnos pesados)
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)
@@ -1137,6 +1147,10 @@ function createCat(setup, g) {
   let closeTurns = 0; // v6.3: turnos con el ratón a 2 o menos
   let catches = 0; // v6.3: capturas en esta pierna
   let lastStab = -99; // v6.4: turno del último ataque desde el plantado
+  let guardDoor = -1; // v6.8: la puerta a la que corremos (-1: ninguna)
+  let guardUntil = 0; // v6.8: hasta qué turno la cuidamos
+  let guardPath = []; // v6.8: su camino probable: del queso a la puerta
+  let guardStart = 0;
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
   // ---------------------------------------------------------- aprender números
@@ -1429,9 +1443,38 @@ function createCat(setup, g) {
     // ¿Adónde quiere ir el ratón? Con queso, a un agujero; sin queso, al queso más cercano.
     for (const e of obs.events) {
       if (e.type === 'caught') catches++; // v6.3: para saber si el ratón es un esquivador
-      if (e.type === 'pickup') mouseCarrying = true;
-      if (e.type === 'delivered' || e.type === 'caught' || e.type === 'dropped') mouseCarrying = false;
+      if (e.type === 'pickup') {
+        mouseCarrying = true;
+        // v6.8: la puerta del agujero más cercano al queso que levantó.
+        const from = g.idx(e.x, e.y);
+        const hole = g.nearest(from, g.holeTiles);
+        if (hole !== null) {
+          const door = g.entranceTiles[g.holeTiles.indexOf(hole)];
+          // ¿Llegamos antes que él? Él tarda (pasos hasta la puerta) x GUARD_SLOW (el queso pesa);
+          // nosotros caminamos 1 por turno y cada sprint suma 1 casilla más.
+          const mouseTurns = Math.ceil(g.dist(from, door) * GUARD_SLOW);
+          const sprints = Math.min(mouseTurns, Math.floor((obs.you.stamina + mouseTurns) / learned.sprintCost));
+          const catSteps = g.distancesFrom(door)[g.idx(obs.you.x, obs.you.y)];
+          if (catSteps !== -1 && catSteps <= mouseTurns + sprints) {
+            guardDoor = door;
+            guardUntil = obs.turn + GUARD_TURNS;
+            guardPath = [from];
+            for (let t = from, k = 0; t !== door && k < 80; k++) {
+              const d = g.stepToward(t, door);
+              if (d === null) break;
+              t = g.idx(g.xOf(t) + DX[d], g.yOf(t) + DY[d]);
+              guardPath.push(t);
+            }
+            guardStart = obs.turn;
+          }
+        }
+      }
+      if (e.type === 'delivered' || e.type === 'caught' || e.type === 'dropped') {
+        mouseCarrying = false;
+        guardDoor = -1; // v6.8: ya no lleva queso a ningún lado
+      }
     }
+    if (obs.turn > guardUntil) guardDoor = -1;
     if (obs.mouse) mouseCarrying = obs.mouse.carrying;
     const goalDist = mouseCarrying
       ? toHoles
@@ -1464,11 +1507,29 @@ function createCat(setup, g) {
     } else {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
+      if (guardDoor !== -1 && mouseCarrying) {
+        // v6.8: la primera casilla de su camino a la que llegamos antes que él (cortarle el paso);
+        // si no hay ninguna, la puerta.
+        target = guardDoor;
+        why = 'corro a su puerta';
+        const fromCat = g.distancesFrom(here);
+        const gone = (obs.turn - guardStart) / GUARD_SLOW; // casillas que ya avanzó
+        for (let k = 0; k < guardPath.length; k++) {
+          if (k < gone) continue;
+          const t = guardPath[k];
+          if (!g.catCanWalk(t) || fromCat[t] === -1) continue;
+          if (fromCat[t] <= (k - gone) * GUARD_SLOW + 1) {
+            target = t;
+            why = 'corro a su puerta';
+            break;
+          }
+        }
+      }
     }
 
     const move = target === null ? null : g.stepToward(here, target, g.catCanWalk);
     let sprint = false;
-    if (move && obs.mouse) {
+    if (move && (obs.mouse || why === 'corro a su puerta')) { // v6.8: también corriendo a la puerta
       // v5: esprintamos SIEMPRE que el sprint nos acerque (antes no a distancia 3, "porque no
       // llega y gasta stamina"). Los gatos reales que más atrapan esprintan en cadena; en el
       // simulador, contra los ratones v4 y v4.1, el gato sumó ~5 puntos netos por partido.

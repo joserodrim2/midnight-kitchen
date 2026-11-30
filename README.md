@@ -116,7 +116,26 @@ De 36 casas reales (72 logs, 23/11):
 | v6.4 | 26/11 | gato: si mientras planta el ratón queda justo al lado y le sobra stamina, ataca con sprint (cada 3 turnos como mucho) | 35–2–13 en 50. Gato **+3.7** (el mejor), contra los fuertes −4.1 (antes −11.3) y le entregan la mitad (3.1 vs 6.1); los 22 ataques desde el plantado: 0 capturas. Ratón +9.1 (atrapado 1.52) con el MISMO código que la v6.3 (+15.1): tocaron más gatos fuertes (Agustin, Lucas y APaggi: 15 de 76 capturas). 69 de 76 capturas cargando queso, casi todas el turno en que estamos pesados con el gato al lado |
 | v6.5 | 26/11 | ratón **precavido**: si el gato ya nos atrapó en esta pierna y lo vemos a 4 o menos mientras llevamos queso, lo soltamos ya (pesados o no), como los ratones de Meowtel | 33–1–22 en 56 (primera ronda con las reglas nuevas: contra todos). Ratón +9.1; contra los fuertes **+4.8** (antes −0.8), atrapado 1.56 (antes 3.0); el precavido soltó 135 veces y se salvó 120. Gato **−5.4** con el mismo código (antes +3.7): los ratones rivales mejoraron (capturas por persecución 21% → 12%; 32 de 56 piernas tuvimos que plantar); el 71% de las entregas son sin que el gato vea al ratón en 12 turnos (búsqueda errada por ~11 casillas) |
 | v6.6 | 27/11 | gato: con el ratón a 2 casillas o menos va **directo** a él (antes "me adelanto": lo esperaba más adelante en su camino) | 30–1–16 en 47 (64%, la v6.5: 59%). Gato −2.1 (v6.5: −5.4), capturas 2.85 (1.79); con el ratón cargando a ≤3 atrapa el **36%** (v6.5: 13%), a ≤2 el 50%. Piernas sin plantar: +2.8 y 5.2 capturas. Contra el top 11: 2–11 (rivales con versiones nuevas; su ratón entrega sin que lo veamos el 67–100%). Ratón +9.6 |
-| v6.7 | 27/11 | ratón: el precavido ya no se queda a soltar el queso con el gato a 1 casilla (18 de 18 atrapados): esquiva con el queso | |
+| v6.7 | 27/11 | ratón: el precavido ya no se queda a soltar el queso con el gato a 1 casilla (18 de 18 atrapados): esquiva con el queso | 21–1–28 en 50 (la peor). Gato **−7.4**, capturas 1.18, 8% de las persecuciones; busca a ciegas 262 de 400 turnos y ahí pasan 3.7 de las 5.4 entregas rivales. Ratón +6.5 (entrega 4.6). Los rivales subieron muchas versiones |
+| v6.8 | 30/11 | gato **experimento**: cuando el ratón levanta un queso (el juego avisa dónde), si llegamos antes, corremos esprintando a cortarle el camino a su agujero más cercano (o a la puerta) | |
+
+### v6.7 en los logs y el experimento de la v6.8 (30/11)
+
+- **El gato busca a ciegas 262 de 400 turnos**, y ahí pasan 3.7 de las 5.4 entregas rivales por
+  pierna. Persiguiendo (81 turnos) pasan 1.6; plantando (56 turnos), 0.
+- El evento `pickup` dice **dónde** levantó el queso el ratón. Ese ratón entrega en el agujero
+  más cercano a ese queso el **96%** de las veces y tarda ~10 turnos. Nuestro gato llegaba a esa
+  puerta a tiempo el 2–4% (caminando); esprintando con la stamina real llegaría el 13–33%.
+- **Cómo juegan los gatos que menos entregas nos dejan** (Imanol 1.8, Timothy 2.0, Jioyi 2.5 por
+  pierna; el nuestro deja 5.1): se quedan quietos 16–41% de los turnos (el nuestro 6%). Jioyi
+  acampa al lado de un queso (232 turnos en la misma casilla): nuestro ratón no se acerca, se
+  esconde y Jioyi cobra el impuesto (9 puntos sin ninguna captura). Timothy cuida un pasillo
+  angosto que une las dos mitades de la casa.
+- Simulador de la v6.8 (cortar el camino; si no llegamos, la puerta): +1.0 contra greedy,
+  −0.8 y −1.9 contra nuestros ratones. Otras variantes: esperar siempre en la puerta −1.3 a
+  −1.7; solo cortar el camino −1.3 a −2.6. El simulador ya se equivocó con el gato (la v6.6 daba
+  0 y en los logs reales la conversión subió de 13% a 36%), por eso la v6.8 es un experimento:
+  si en los logs no baja el número de entregas rivales, volvemos a la v6.7.
 
 ### De cerca, directo al ratón (27/11)
 
