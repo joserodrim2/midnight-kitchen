@@ -117,7 +117,20 @@ De 36 casas reales (72 logs, 23/11):
 | v6.5 | 26/11 | ratón **precavido**: si el gato ya nos atrapó en esta pierna y lo vemos a 4 o menos mientras llevamos queso, lo soltamos ya (pesados o no), como los ratones de Meowtel | 33–1–22 en 56 (primera ronda con las reglas nuevas: contra todos). Ratón +9.1; contra los fuertes **+4.8** (antes −0.8), atrapado 1.56 (antes 3.0); el precavido soltó 135 veces y se salvó 120. Gato **−5.4** con el mismo código (antes +3.7): los ratones rivales mejoraron (capturas por persecución 21% → 12%; 32 de 56 piernas tuvimos que plantar); el 71% de las entregas son sin que el gato vea al ratón en 12 turnos (búsqueda errada por ~11 casillas) |
 | v6.6 | 27/11 | gato: con el ratón a 2 casillas o menos va **directo** a él (antes "me adelanto": lo esperaba más adelante en su camino) | 30–1–16 en 47 (64%, la v6.5: 59%). Gato −2.1 (v6.5: −5.4), capturas 2.85 (1.79); con el ratón cargando a ≤3 atrapa el **36%** (v6.5: 13%), a ≤2 el 50%. Piernas sin plantar: +2.8 y 5.2 capturas. Contra el top 11: 2–11 (rivales con versiones nuevas; su ratón entrega sin que lo veamos el 67–100%). Ratón +9.6 |
 | v6.7 | 27/11 | ratón: el precavido ya no se queda a soltar el queso con el gato a 1 casilla (18 de 18 atrapados): esquiva con el queso | (no llegó a jugar: los logs del 30/11 todavía son de la **v6.6**, porque el ratón suelta con el gato a 1, cosa que la v6.7 no hace. Son las rondas contra los 20 más cercanos, después de la ronda contra todos) 21–1–28 en 50. Gato **−7.4**, capturas 1.18, 8% de las persecuciones; busca a ciegas 262 de 400 turnos y ahí pasan 3.7 de las 5.4 entregas rivales. Ratón +6.5 (entrega 4.6). Los rivales subieron muchas versiones |
-| v6.8 | 30/11 | gato **experimento**: cuando el ratón levanta un queso (el juego avisa dónde), si llegamos antes, corremos esprintando a cortarle el camino a su agujero más cercano (o a la puerta) | |
+| v6.8 | 30/11 | gato **experimento**: cuando el ratón levanta un queso (el juego avisa dónde), si llegamos antes, corremos esprintando a cortarle el camino a su agujero más cercano (o a la puerta) | **Ronda contra todos: 26–1–11 en 38.** Gato **+3.6** (v6.6 en su ronda contra todos: −2.1), capturas 4.00 (2.85), entregas rivales 4.39 (5.04). En las 114 carreras: 35 capturas (31%), 49 veces soltó el queso, 28 entregas. Ratón +11.9. ¡El simulador daba −0.8 a −1.9! |
+| v6.9 | 30/11 | gato: corre a cortarlo con la velocidad medida del ratón cargado (1.4 turnos por casilla) y aunque llegue hasta 3 turnos tarde; sin pistas hace 8 turnos, espera quieto en el **punto de guardia** (la casilla más cerca de la puerta más lejana de cada queso) | |
+
+### v6.8 en los logs y la v6.9 (30/11)
+
+- Cortarle el camino funcionó en los partidos reales aunque el simulador decía que no: el
+  simulador NO sirve para juzgar al gato. Medimos con logs.
+- El ratón rival cargado tarda 1.38 turnos por casilla (mediana). Con 1.4 y 3 turnos de margen,
+  reaccionamos a ~2/3 de las levantadas (antes ~1/3, por exigir llegar seguro).
+- Punto de guardia: en los logs, desde donde estaba nuestro gato llegábamos a cortar el 68% de
+  las levantadas; desde el punto de guardia (minimizar la puerta más lejana), el 89%.
+- Simulador: margen solo +0.8 / 0; punto de guardia −1.5 / −1.7. Si el punto de guardia falla en
+  los logs, la versión de respaldo es la rama `v6.9-sin-guardia`.
+- El ratón rival vuelve por el mismo queso que soltó solo el 32% de las veces: no lo usamos.
 
 ### Los logs del 30/11 (v6.6 contra los 20 más cercanos) y el experimento de la v6.8
 
