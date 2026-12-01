@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v6.9.
+// Midnight Kitchen: bot de joserodrim2. Versión v7.0.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1131,7 +1131,10 @@ const GUARD_SLACK = 3;
 // llegamos a cortarlo: en los logs de la v6.6–v6.8 habríamos llegado en el 89% de las
 // levantadas (desde donde estaba el gato, 68%). Es lo que hacen Timothy y Jioyi (quietos el
 // 27–41% de los turnos; el nuestro, 6%), los gatos que menos entregas nos dejan.
-const LOST_TURNS = 8;
+// v7.0: de 8 a 3 turnos. En el ladder de la v6.9, cuando el ratón levantaba un queso mientras
+// vigilábamos, entregaba el 43% de las veces; mientras buscábamos, el 64%. Y vigilar atrapa más:
+// 50 capturas saliendo de "vigilo" (20% de los turnos) contra 42 saliendo de "busco" (36%).
+const LOST_TURNS = 3;
 // (v6 probó acercarse "en silencio", sin esprintar de lejos: en los logs reales el ratón rival
 // soltó menos queso (1.9 vs 3.2 por partido) y lo atrapamos menos. El 87% de los quesos que
 // sueltan es con el gato a 3 casillas o menos: hay que llegar rápido. v6.1 lo sacó.)

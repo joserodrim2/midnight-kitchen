@@ -118,7 +118,29 @@ De 36 casas reales (72 logs, 23/11):
 | v6.6 | 27/11 | gato: con el ratón a 2 casillas o menos va **directo** a él (antes "me adelanto": lo esperaba más adelante en su camino) | 30–1–16 en 47 (64%, la v6.5: 59%). Gato −2.1 (v6.5: −5.4), capturas 2.85 (1.79); con el ratón cargando a ≤3 atrapa el **36%** (v6.5: 13%), a ≤2 el 50%. Piernas sin plantar: +2.8 y 5.2 capturas. Contra el top 11: 2–11 (rivales con versiones nuevas; su ratón entrega sin que lo veamos el 67–100%). Ratón +9.6 |
 | v6.7 | 27/11 | ratón: el precavido ya no se queda a soltar el queso con el gato a 1 casilla (18 de 18 atrapados): esquiva con el queso | (no llegó a jugar: los logs del 30/11 todavía son de la **v6.6**, porque el ratón suelta con el gato a 1, cosa que la v6.7 no hace. Son las rondas contra los 20 más cercanos, después de la ronda contra todos) 21–1–28 en 50. Gato **−7.4**, capturas 1.18, 8% de las persecuciones; busca a ciegas 262 de 400 turnos y ahí pasan 3.7 de las 5.4 entregas rivales. Ratón +6.5 (entrega 4.6). Los rivales subieron muchas versiones |
 | v6.8 | 30/11 | gato **experimento**: cuando el ratón levanta un queso (el juego avisa dónde), si llegamos antes, corremos esprintando a cortarle el camino a su agujero más cercano (o a la puerta) | **Ronda contra todos: 26–1–11 en 38.** Gato **+3.6** (v6.6 en su ronda contra todos: −2.1), capturas 4.00 (2.85), entregas rivales 4.39 (5.04). En las 114 carreras: 35 capturas (31%), 49 veces soltó el queso, 28 entregas. Ratón +11.9. ¡El simulador daba −0.8 a −1.9! |
-| v6.9 | 30/11 | gato: corre a cortarlo con la velocidad medida del ratón cargado (1.4 turnos por casilla) y aunque llegue hasta 3 turnos tarde; sin pistas hace 8 turnos, espera quieto en el **punto de guardia** (la casilla más cerca de la puerta más lejana de cada queso) | |
+| v6.9 | 30/11 | gato: corre a cortarlo con la velocidad medida del ratón cargado (1.4 turnos por casilla) y aunque llegue hasta 3 turnos tarde; sin pistas hace 8 turnos, espera quieto en el **punto de guardia** (la casilla más cerca de la puerta más lejana de cada queso) | **Ladder (contra los 20 más cercanos): 33–0–31 en 64 (52%; la v6.6 en el ladder: 42%).** Gato **−4.1** (v6.6: −7.4), capturas 1.42 (1.18), entregas rivales 4.35 (5.38). Contra los mismos 28 rivales: gato −7.6 → −5.4, ganados 43% → 48%. Ratón +6.6 (igual) |
+| v7.0 | 30/11 | gato: pasa a vigilar (punto de guardia) a los **3** turnos sin pistas en vez de 8 | |
+
+### v6.9 en el ladder y la v7.0 (30/11)
+
+- Primera vez que medimos una versión en el ladder: la v6.9 gana el 52% (la v6.6, el 42%). Pero
+  con ~50% el Elo no sube: el gato todavía pierde más (−4.1) de lo que gana el ratón (+6.6) en
+  los partidos que se pierden. De 31 derrotas, 20 fueron solo por el gato.
+- Qué hacía nuestro gato cuando el ratón rival levantaba un queso (570 levantadas):
+
+  | Gato | Levantadas | Atrapado | Soltó | Entregó | Llegábamos a cortarlo |
+  |---|---|---|---|---|---|
+  | vigilo los quesos | 235 | 14% | 43% | **43%** | 83% |
+  | busco donde más sospecho | 278 | 7% | 29% | **64%** | 59% (desde el punto de guardia: 79%) |
+
+- Y vigilar no cuesta capturas: de 92 capturas, 50 empezaron vigilando (20% de los turnos) y
+  42 buscando (36% de los turnos).
+- El gato todavía buscaba el 36% del partido. La v7.0 pasa a vigilar a los 3 turnos sin pistas.
+- Simulador (contra nuestro ratón): −1.5 (más capturas, 1.02 vs 0.85, pero también más
+  entregas). Ya falló dos veces con el gato en la misma dirección; deciden los logs.
+  Respaldo: la v6.9 (commit `6b0941f`).
+- El ratón empeoró contra algunos gatos que mejoraron (APaggiHitta +10 → −13, Lucas +3 → −8,
+  Byte-Entropy +10 → −4, Julianabonet +12 → −2): queda para analizar.
 
 ### v6.8 en los logs y la v6.9 (30/11)
 
