@@ -119,7 +119,51 @@ De 36 casas reales (72 logs, 23/11):
 | v6.7 | 27/11 | ratón: el precavido ya no se queda a soltar el queso con el gato a 1 casilla (18 de 18 atrapados): esquiva con el queso | (no llegó a jugar: los logs del 30/11 todavía son de la **v6.6**, porque el ratón suelta con el gato a 1, cosa que la v6.7 no hace. Son las rondas contra los 20 más cercanos, después de la ronda contra todos) 21–1–28 en 50. Gato **−7.4**, capturas 1.18, 8% de las persecuciones; busca a ciegas 262 de 400 turnos y ahí pasan 3.7 de las 5.4 entregas rivales. Ratón +6.5 (entrega 4.6). Los rivales subieron muchas versiones |
 | v6.8 | 30/11 | gato **experimento**: cuando el ratón levanta un queso (el juego avisa dónde), si llegamos antes, corremos esprintando a cortarle el camino a su agujero más cercano (o a la puerta) | **Ronda contra todos: 26–1–11 en 38.** Gato **+3.6** (v6.6 en su ronda contra todos: −2.1), capturas 4.00 (2.85), entregas rivales 4.39 (5.04). En las 114 carreras: 35 capturas (31%), 49 veces soltó el queso, 28 entregas. Ratón +11.9. ¡El simulador daba −0.8 a −1.9! |
 | v6.9 | 30/11 | gato: corre a cortarlo con la velocidad medida del ratón cargado (1.4 turnos por casilla) y aunque llegue hasta 3 turnos tarde; sin pistas hace 8 turnos, espera quieto en el **punto de guardia** (la casilla más cerca de la puerta más lejana de cada queso) | **Ladder (contra los 20 más cercanos): 33–0–31 en 64 (52%; la v6.6 en el ladder: 42%).** Gato **−4.1** (v6.6: −7.4), capturas 1.42 (1.18), entregas rivales 4.35 (5.38). Contra los mismos 28 rivales: gato −7.6 → −5.4, ganados 43% → 48%. Ratón +6.6 (igual) |
-| v7.0 | 30/11 | gato: pasa a vigilar (punto de guardia) a los **3** turnos sin pistas en vez de 8 | |
+| v7.0 | 30/11 | gato: pasa a vigilar (punto de guardia) a los **3** turnos sin pistas en vez de 8 | Ladder: 24–4–22 en 50. Gato −5.3, capturas 1.34, entregas rivales 4.58; ratón +4.7. Contra los mismos 26 rivales que la v6.9: gato −4.9 → −5.3, ratón +4.6 → +6.4, ganados 46% → 53%. Sin cambio real: el gato vigila 28% (antes 20%) pero **sigue buscando el 29%**, porque cualquier olor viejo contaba como pista |
+| v7.1 | 2/12 | gato: el olor cuenta como pista solo si es reciente (antes cualquier olor viejo lo dejaba buscando); con eso va antes al punto de guardia | |
+
+### v7.0 en el ladder y la v7.1 (2/12)
+
+- En el ladder estamos **exactamente parejos**: nuestro ratón entrega 4.49 por partido y los
+  ratones rivales nos entregan 4.46; nos atrapan 1.38 veces y atrapamos 1.39. Por eso ganamos
+  ~50% y el Elo no sube.
+- **Lo que más importa para el gato: estar cerca del queso cuando el ratón lo levanta.** En 1034
+  levantadas rivales (v6.9 y v7.0):
+
+  | Nuestro gato a... del queso | Viajes | Entregó | Atrapado | Soltó |
+  |---|---|---|---|---|
+  | 0–3 | 36 | 11% | 11% | 78% |
+  | 4–5 | 73 | 5% | 14% | 81% |
+  | 6–8 | 181 | 22% | 9% | 69% |
+  | 9–12 | 270 | 47% | 8% | 45% |
+  | 13+ | 464 | **72%** | 4% | 24% |
+
+  Los gatos rivales que menos entregas nos dejan son los que están más cerca del queso cuando
+  nuestro ratón lo levanta (YunkBlaxx a 5 casillas, 1.3 entregas; Lucas a 6, 2.5; Timothy a 8,
+  2.3; el nuestro a 11–12, 4.5).
+- **Por qué el gato seguía buscando:** cualquier olor, aunque fuera viejo, contaba como pista.
+  Mientras buscaba, el ratón rival estaba escondido el 45% de esos turnos y a 9+ casillas otro
+  41%. Si levantaba un queso mientras buscábamos, lo entregaba el 70%; mientras vigilábamos, el 42%.
+- **v7.1: el olor cuenta como pista solo si es reciente** (su intensidad dice hace cuántos
+  turnos pasó el ratón). Así el gato va antes a vigilar: en el simulador vigila ~50% del partido
+  (antes ~28%) y busca ~12% (antes ~32%).
+- Simulador, contra nuestro ratón, 3 tandas de 150 partidos (neto del gato por partido):
+
+  | | Semillas 700 | 900 | 1100 |
+  |---|---|---|---|
+  | v7.0 | −19.4 | −19.3 | −18.7 |
+  | **Solo el olor (v7.1)** | **−15.8** | **−15.3** | **−16.0** |
+  | Solo un punto de guardia nuevo | −18.2 | −17.1 | |
+  | Los dos | −16.9 | −16.3 | −16.2 |
+
+  El punto de guardia nuevo miraba el **atraso** de cada queso (lo que tardamos a su puerta menos
+  lo que tarda el ratón cargado). En las levantadas reales dejaba el queso a 5 o menos en el 24%
+  (el actual, 16%), pero junto con el olor no sumó: no entró.
+- **Contra los mejores gatos nuestro ratón pasa 162 turnos por partido (40%) con el gato a 2 o
+  menos** (contra el resto, 72): el gato lo marca y se para al lado de la puerta del agujero
+  (Lucas lo hace así), y el ratón no puede entrar. Además, el 37% de nuestras levantadas son con
+  el gato rival a 8 o menos, y ahí soltamos el queso el 85–98% de las veces (entregamos 2–15%).
+  Queda para la próxima versión.
 
 ### v6.9 en el ladder y la v7.0 (30/11)
 

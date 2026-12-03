@@ -1,4 +1,4 @@
-// Midnight Kitchen: bot de joserodrim2. Versión v7.0.
+// Midnight Kitchen: bot de joserodrim2. Versión v7.1.
 //
 // Un solo archivo, JavaScript puro, sin imports. createBot(setup) se llama una vez
 // por pierna con el rol ('cat' o 'mouse') y devuelve act(obs), que se llama en cada
@@ -1167,6 +1167,7 @@ function createCat(setup, g) {
   let lastClue = -99; // v6.9: último turno que lo vimos u olimos
   let spotKey = ''; // v6.9: los quesos para los que calculamos el punto de guardia
   let spot = -1;
+  let spotDoor = 0; // v7.1: la puerta más lejana desde el punto de guardia (para el debug)
   const toHoles = g.bfs(g.holeTiles); // distancia de cada casilla al agujero más cercano
 
   // ---------------------------------------------------------- aprender números
@@ -1368,6 +1369,9 @@ function createCat(setup, g) {
 
   // v6.9: el punto de guardia: la casilla del gato que minimiza la distancia a la puerta más
   // lejana entre las de cada queso (la puerta del agujero más cercano a ese queso).
+  // (v7.1 probó elegir el punto por el "atraso" de cada viaje: lo que tardamos a la puerta menos
+  // lo que tarda el ratón cargado. Solo no estaba mal, pero junto con el cambio del olor rindió
+  // menos que el olor solo en el simulador (+2.7 contra +3.4 de promedio en 450 partidos). No va.)
   function guardSpot(cheese) {
     const doors = [];
     for (const c of cheese) {
@@ -1389,6 +1393,7 @@ function createCat(setup, g) {
         best = t;
       }
     }
+    spotDoor = bestWorst;
     return best;
   }
 
@@ -1552,7 +1557,17 @@ function createCat(setup, g) {
       target = searchTarget(here);
       why = 'busco donde más sospecho';
       // v6.9: sin pistas hace rato: al punto de guardia, y ahí quietos.
-      if (obs.scent.length > 0) lastClue = obs.turn;
+      // v7.1: el olor solo cuenta como pista si es reciente. Su intensidad dice hace cuántos
+      // turnos pasó el ratón por ahí (age). Antes cualquier olor, aunque fuera viejo, nos dejaba
+      // "buscando": en la v7.0 el gato buscó el 29% del partido, y mientras buscaba el ratón
+      // estaba escondido el 45% de esos turnos y a 9+ casillas otro 41%. Si levantaba un queso
+      // mientras buscábamos, lo entregaba el 70% de las veces; mientras vigilábamos, el 42%.
+      let strongest = 0;
+      for (const [, , s] of obs.scent) if (s > strongest) strongest = s;
+      if (strongest > 0) {
+        const age = (1 - strongest) / Math.max(learned.scentDecay, 0.01);
+        if (obs.turn - age > lastClue) lastClue = obs.turn - age;
+      }
       if (obs.turn - lastClue > LOST_TURNS && obs.cheese.length > 0) {
         const key = obs.cheese.map(([x, y]) => x + ',' + y).join(';');
         if (key !== spotKey) {
@@ -1561,7 +1576,7 @@ function createCat(setup, g) {
         }
         if (spot !== -1) {
           target = spot;
-          why = 'vigilo los quesos';
+          why = `vigilo los quesos: puerta a ${spotDoor}`;
         }
       }
       if (guardDoor !== -1 && mouseCarrying) {
